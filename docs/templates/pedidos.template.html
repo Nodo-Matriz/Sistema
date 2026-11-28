@@ -90,6 +90,17 @@
 
     /* Producto ya elegido (verde) y listado de lo elegido en la categoría (arena) */
     .product.product--elegido { background: #e3efd9; border-color: #4A6B3A; box-shadow: inset 5px 0 0 #4A6B3A; }
+    /* (27/11) Subcategorías: subtítulo que repliega sus productos */
+    .subcat { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; background: none; border: 0; border-bottom: 1px solid #d9d0bb; padding: 0 0 6px; margin: 14px 0 0; font: inherit; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #4A3E2E; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .subcat:first-child { margin-top: 0; }
+    .subcat__n::before { content: '▾'; display: inline-block; width: 1.1em; color: #4A6B3A; font-size: 1.05em; }
+    .subcat[aria-expanded="false"] .subcat__n::before { content: '▸'; }
+    .subcat[aria-expanded="false"] { color: #8A8A7A; }
+    .subcat__c { font-weight: 500; letter-spacing: 0; text-transform: none; color: #8A8A7A; white-space: nowrap; }
+    .subgrupo { display: flex; flex-direction: column; gap: var(--s-4); }
+    .subgrupo[hidden] { display: none; }
+    /* (26/11) Nuevo ingreso: etiqueta sobria, solo contorno */
+    .product__tag.product__tag--nuevo { background: transparent; color: #4A6B3A; border: 1px solid #A8B894; font-size: 0.62rem; font-weight: 600; padding: 1px 7px; letter-spacing: 0.05em; vertical-align: middle; font-family: var(--f-sans, inherit); }
     .product.product--elegido .product__head .product__name:first-child::before { content: '✓ '; color: #34502A; font-weight: 800; }
     .nm-elegidos { background: #f7efdf; border: 1.5px solid #dcc8a0; border-radius: 12px; padding: 0; margin: 10px 0 0; font-size: 0.9rem; color: #4a3a1e; }
     .nm-elegidos__cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 9px 12px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
@@ -927,7 +938,7 @@
           tags += '<span class="product__tag product__tag--oferta">Oferta</span>';
         }
         if (p.es_nuevo) {
-          tags += '<span class="product__tag product__tag--nuevo">Nuevo</span>';
+          tags += '<span class="product__tag product__tag--nuevo">Nuevo ingreso</span>';
         }
 
         var meta = '';
@@ -1050,18 +1061,12 @@
           };
         }).filter(function (o) { return o.valor > 0; })
           .sort(function (a, b) { return a.valor - b.valor; })
-          .map(function (o, i, todas) {
+          .map(function (o) {
             if (o.mixta) {
-              // (24/11) "1 1/2" se pide como 3 × 1/2: usa la fracción declarada
-              // más grande que entra justo. Sin esa fracción, no se ofrece.
-              var base = null;
-              todas.forEach(function (b) {
-                if (b.mixta || b.etiquetaFija || b.valor >= 1) return;
-                var n = o.valor / b.valor;
-                if (Math.abs(n - Math.round(n)) < 0.000001 && (!base || b.valor > base.valor)) base = b;
-              });
-              if (!base) return null;
-              return { cantidad: Math.round(o.valor / base.valor), fraccion: base.fraccion, valor: o.valor,
+              // (24/11) "1 1/2" se pide como 3 × 1/2: la planilla y sus fórmulas
+              // no cambian. No hace falta que el 1/2 esté ofrecido aparte.
+              var den = parseInt(String(o.fraccion).split('/')[1], 10) || 2;
+              return { cantidad: Math.round(o.valor * den), fraccion: '1/' + den, valor: o.valor,
                        etiqueta: etiquetaTotal(o.valor), etiquetaFija: false, mixta: true };
             }
             var entero = !o.etiquetaFija && Math.abs(o.valor - Math.round(o.valor)) < 0.000001;
@@ -1521,6 +1526,142 @@
       var SS_STOCK = '1nlSIDb7veJoO8-WpiTD_Z_oK-whwANFazLL4cTSMTUg';
       var ED_STOCK = '{{id_edicion}}';
       var stockInfo = {};   // id_producto -> { limite, pedido, restante }
+
+      // ── Subcategorías (27/11) ───────────────────────────────────────
+      // Dentro de cada categoría los productos se agrupan por subcategoría,
+      // con un subtítulo que al tocarlo repliega su grupo. Abre todo
+      // desplegado: la idea es que se recorra todo el catálogo.
+      // La subcategoría sale del catálogo del formulario (campo
+      // "subcategoria") y, si no viene ahí, de la planilla (hoja Productos,
+      // columna de encabezado "subcategoria"). Si no se puede leer, el
+      // formulario queda como siempre, sin subtítulos.
+      // Orden de los grupos: alfabético, con "Varios / Otros" al final.
+      function agruparSubcategorias(subDe) {
+        var resto = function (t) { return !t || /^(vari[oa]s|otr[oa]s)$/i.test(t) ? 1 : 0; };
+        document.querySelectorAll('.wizard__step').forEach(function (step, idx) {
+          var lista = step.querySelector('.product-list');
+          if (!lista || lista.querySelector('.subcat')) return;
+          var cards = Array.prototype.filter.call(lista.children, function (el) { return el.classList && el.classList.contains('product'); });
+          if (!cards.length) return;
+          var subs = [], porSub = {};
+          cards.forEach(function (card) {
+            var t = String(subDe[card.getAttribute('data-product-id')] || '').replace(/\s+/g, ' ').trim();
+            if (!porSub[t]) { porSub[t] = []; subs.push(t); }
+            porSub[t].push(card);
+          });
+          // una sola subcategoría (o ninguna): la categoría queda plana
+          if (subs.length < 2) return;
+          subs.sort(function (a, b) { return resto(a) - resto(b) || a.localeCompare(b, 'es'); });
+          var frag = document.createDocumentFragment();
+          subs.forEach(function (t, i) {
+            var b = document.createElement('button');
+            b.type = 'button'; b.className = 'subcat'; b.setAttribute('aria-expanded', 'true');
+            b.innerHTML = '<span class="subcat__n">' + escapeHtml(t || 'Otros') + '</span><span class="subcat__c">' + porSub[t].length + '</span>';
+            var g = document.createElement('div');
+            g.className = 'subgrupo';
+            porSub[t].forEach(function (card) { g.appendChild(card); });
+            b.addEventListener('click', function () {
+              var abrir = b.getAttribute('aria-expanded') !== 'true';
+              b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+              g.hidden = !abrir;
+              // replegado con productos elegidos adentro: se avisa en el subtítulo
+              var n = g.querySelectorAll('.product--elegido').length;
+              b.querySelector('.subcat__c').textContent = (!abrir && n ? '✓ ' + n + ' en tu pedido · ' : '') + porSub[t].length;
+            });
+            frag.appendChild(b); frag.appendChild(g);
+          });
+          lista.appendChild(frag);
+        });
+      }
+      (function () {
+        var subDe = {}, hay = 0;
+        categorias.forEach(function (cat) {
+          (cat.productos || []).forEach(function (p) {
+            if (p.subcategoria) { subDe[p.id_producto] = p.subcategoria; hay++; }
+          });
+        });
+        if (hay) { agruparSubcategorias(subDe); return; }
+        if (!window.fetch) return;
+        var url = 'https://docs.google.com/spreadsheets/d/' + SS_STOCK + '/gviz/tq?tqx=out:json&sheet=Productos&headers=1&tq=' +
+          encodeURIComponent('select A, V') + '&_=' + Date.now();
+        fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+          var m = t.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\)/);
+          if (!m) return;
+          var res = JSON.parse(m[1]);
+          if (!res.table || !res.table.rows || !res.table.cols) return;
+          // la columna tiene que ser la de subcategorías (si alguien movió columnas, no se agrupa)
+          if (!/subcat/i.test(String((res.table.cols[1] || {}).label || ''))) return;
+          res.table.rows.forEach(function (r) {
+            var c = r.c || [];
+            var id = c[0] && c[0].v != null ? String(c[0].v).trim() : '';
+            var sc = c[1] && c[1].v != null ? String(c[1].v).trim() : '';
+            if (id && sc) { subDe[id] = sc; hay++; }
+          });
+          if (hay) agruparSubcategorias(subDe);
+        }).catch(function () {});
+      })();
+
+      // ── Nuevo ingreso (26/11) ───────────────────────────────────────
+      // Un producto es "Nuevo ingreso" si no estuvo en ninguno de los
+      // formularios de las ediciones anteriores (se miran NUEVO_EDICIONES
+      // hacia atrás, así un productor que faltó una edición no vuelve como
+      // nuevo). Se resuelve solo, comparando con los formularios ya
+      // publicados en esta misma carpeta: no hay nada que cargar en la
+      // planilla. Si no se puede leer el formulario anterior, no se marca nada.
+      var NUEVO_EDICIONES = 3;
+      // Por única vez: en la ED23 también figuran como nuevos los que
+      // entraron en la ED22 (se saltea esa edición al comparar), salvo en
+      // Carnes, donde solo cuentan los que entran a partir de la ED23.
+      var NUEVO_SALTEAR = { 'ED2026-23': { ediciones: 1, excepto: ['carnes'] } };
+      function marcarNuevosIngresos() {
+        var m = /^ED(\d{4})-(\d+)$/.exec(ED_STOCK);
+        if (!m || !window.fetch) return;
+        var num = parseInt(m[2], 10);
+        var regla = NUEVO_SALTEAR[ED_STOCK] || { ediciones: 0, excepto: [] };
+        var archivo = function (n) { return 'pedidos-ED' + m[1] + '-' + (n < 10 ? '0' : '') + n + '.html'; };
+        var leidos = {};
+        var leer = function (n) {
+          if (n < 1) return Promise.resolve(null);
+          if (!leidos[n]) {
+            leidos[n] = fetch(archivo(n)).then(function (r) { return r.ok ? r.text() : null; })
+              .then(function (t) {
+                if (!t) return null;
+                var ids = {}, hay = 0, re = /"id_producto"\s*:\s*"([^"]+)"/g, x;
+                while ((x = re.exec(t))) { ids[x[1]] = 1; hay++; }
+                return hay ? ids : null;
+              }).catch(function () { return null; });
+          }
+          return leidos[n];
+        };
+        // ids que ya estaban, mirando NUEVO_EDICIONES hacia atrás desde "desde"
+        var conjunto = function (desde) {
+          var ps = [];
+          for (var i = 0; i < NUEVO_EDICIONES; i++) ps.push(leer(desde - i));
+          return Promise.all(ps).then(function (l) {
+            if (!l[0]) return null;        // sin la edición de referencia no se marca nada
+            var u = {};
+            l.forEach(function (ids) { if (ids) Object.keys(ids).forEach(function (k) { u[k] = 1; }); });
+            return u;
+          });
+        };
+        var catDe = {};
+        categorias.forEach(function (cat) {
+          var nom = String(cat.nombre || '').trim().toLowerCase();
+          (cat.productos || []).forEach(function (p) { catDe[p.id_producto] = nom; });
+        });
+        Promise.all([conjunto(num - 1), conjunto(num - 1 - (regla.ediciones || 0))]).then(function (c) {
+          var normal = c[0], salteando = c[1];
+          document.querySelectorAll('.product[data-product-id]').forEach(function (card) {
+            var id = card.getAttribute('data-product-id');
+            var antes = (regla.excepto || []).indexOf(catDe[id]) !== -1 ? normal : salteando;
+            if (!antes || antes[id]) return;
+            var nombre = card.querySelector('.product__name');
+            if (!nombre || nombre.querySelector('.product__tag--nuevo')) return;
+            nombre.insertAdjacentHTML('beforeend', ' <span class="product__tag product__tag--nuevo">Nuevo ingreso</span>');
+          });
+        });
+      }
+      setTimeout(marcarNuevosIngresos, 1200);
       function gvizQuery(sheet, tq) {
         var url = 'https://docs.google.com/spreadsheets/d/' + SS_STOCK + '/gviz/tq?tqx=out:json&sheet=' +
           encodeURIComponent(sheet) + '&tq=' + encodeURIComponent(tq) + '&_=' + Date.now();
@@ -2911,6 +3052,6 @@
 
     })();
   </script>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 24/11 · precio de la fracción, carnes por precio y 1 ½ kg</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 27/11 · subcategorías que se repliegan</p>
 </body>
 </html>
