@@ -91,6 +91,32 @@
     .cs-mini { font: inherit; font-size: .78rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--c-oliva);
       background: transparent; color: var(--c-musgo); cursor: pointer; margin-left: 6px; text-decoration: none; display: inline-block; }
     .cs-estado { font-size: .75rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: rgba(74,107,58,.12); color: var(--c-musgo); }
+    /* (01/12) modificar pedido */
+    .ed-caja { display: grid; gap: 2px; }
+    .ed-fila { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 7px 4px; border-bottom: 1px solid rgba(74,107,58,.12); }
+    .ed-n { font-weight: 600; font-size: .92rem; min-width: 0; overflow-wrap: anywhere; }
+    .ed-n small { display: block; font-weight: 400; color: var(--c-tierra); font-size: .78rem; }
+    .ed-fila select { font: inherit; font-size: .88rem; padding: 5px 6px; border-radius: 8px; border: 1.5px solid #A8B894; background: #FDFBF5; max-width: 9.5em; }
+    .ed-x { font: inherit; border: 0; background: none; color: #A6402B; font-size: 1.05rem; cursor: pointer; padding: 4px 6px; }
+    .ed-fila.quitado .ed-n { text-decoration: line-through; color: #9A9488; } .ed-fila.quitado .ed-x { color: var(--c-musgo); }
+    .ed-fila.cambio { background: rgba(196,149,67,.10); border-radius: 8px; }
+    .ed-fila.nuevo { background: rgba(74,107,58,.09); border-radius: 8px; }
+    .ed-tag { font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px; white-space: nowrap; }
+    .ed-tag.c { background: #f1e7c9; color: #7a5a12; } .ed-tag.n { background: #e3efd9; color: #34502A; }
+    .ed-add { margin-top: 6px; }
+    .ed-add input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border-radius: 10px; border: 1.5px dashed #A8B894; background: #FDFBF5; }
+    .ed-sug button { display: block; width: 100%; text-align: left; font: inherit; font-size: .88rem; padding: 7px 10px; border: 0; border-top: 1px solid #eee5d3; background: #FDFBF5; cursor: pointer; }
+    .ed-sug button small { color: var(--c-tierra); } .ed-sug button.agotado { color: #9A9488; }
+    .ed-sug:not(:empty) { border: 1px solid #d9d0bb; border-radius: 10px; margin-top: 4px; overflow: hidden; }
+    .ed-tot { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 8px 0 4px; } .ed-tot s { color: #9A9488; font-weight: 400; }
+    .ed-acc { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ed-acc input { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1.5px solid #A8B894; width: 9.5em; }
+    .ed-msg { background: rgba(74,107,58,.09); border-radius: 10px; padding: 8px 12px; font-size: .9rem; margin-top: 6px; }
+    .ed-msg.error { background: #f3dcd6; color: #7a2c1c; } .ed-msg ul { margin: 4px 0 0 18px; padding: 0; }
+    .ed-canc { margin-top: 8px; } .ed-cancel { font: inherit; font-size: .8rem; background: none; border: 0; color: #A6402B; text-decoration: underline; cursor: pointer; padding: 0; }
+    .ed-canc-conf[hidden], .ed-msg[hidden] { display: none; }
+    .ed-canc-conf { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; } .ed-canc-conf input { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1.5px solid #A8B894; }
+    .ed-canc-si { background: #A6402B !important; color: #fff !important; border-color: #A6402B !important; }
     .cs-hist details { border: 1px solid rgba(74,107,58,.25); border-radius: 10px; margin-top: 6px; }
     .cs-hist summary { cursor: pointer; padding: 8px 12px; display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
     .cs-hist .det { padding: 0 12px 10px; }
@@ -515,7 +541,7 @@
       function pintar(rp, ri, rc, rpr, rprod, rext) {
         var ed = ediciones.filter(function (e) { return e.id === edicionActual; })[0] || {};
         try {
-          window.__nmPanelDatos = { rp: rp, ri: ri, rc: rc, ed: edicionActual };
+          window.__nmPanelDatos = { rp: rp, ri: ri, rc: rc, ed: edicionActual, rprod: rprod, estadoEd: ed.estado || '' };
           document.dispatchEvent(new Event('nm-panel-datos'));
         } catch (e) { console.error(e); }
 
@@ -979,6 +1005,8 @@
         $('estado').textContent = 'No se pudo leer la hoja Ediciones.';
       });
       timer = setInterval(function () { if (!document.hidden) cargar(); }, REFRESCO_MS);
+      // (01/12) la ficha de un consumidor pide releer la planilla después de modificar un pedido
+      document.addEventListener('nm-panel-recargar', function () { cargar(); });
     })();
   </script>
 
@@ -1105,7 +1133,9 @@
           cons[p.cons].pedidos.push(p);
         });
         var iPed = col(ri, /^id_pedido$/i), iNom = col(ri, /aux_nombre/i), iProd = col(ri, /^id_producto$/i), iDet = col(ri, /aux_detalle_nuevo/i),
-            iCant = col(ri, /^cantidad$/i), iSub = col(ri, /^subtotal$/i), iEst = col(ri, /estado_item/i);
+            iCant = col(ri, /^cantidad$/i), iSub = col(ri, /^subtotal$/i), iEst = col(ri, /estado_item/i),
+            iFr = col(ri, /^fraccion$/i), iPre = col(ri, /precio_unitario/i), iObs = col(ri, /^observacion$/i),
+            iEf = col(ri, /cantidad_efectiva/i), iOrig = col(ri, /cantidad_original/i);
         var items = {};
         ri.table.rows.forEach(function (r, nFila) {
           var idp = String(v(r, iPed)).trim(); if (!idp) return;
@@ -1113,14 +1143,259 @@
             fila: nFila + 2, idItem: String(v(r, 0)).trim(),   // fila en la hoja Items (la 1 es el encabezado)
             nombre: String(v(r, iNom)).trim() || String(v(r, iProd)).trim(),
             det: String(v(r, iDet)).trim() || String(v(r, iCant)),
-            sub: n(v(r, iSub)), est: String(v(r, iEst)).trim()
+            sub: n(v(r, iSub)), est: String(v(r, iEst)).trim(),
+            prod: String(v(r, iProd)).trim(), cant: n(v(r, iCant)), frac: typeof v(r, iFr) === 'string' ? v(r, iFr).trim() : '',
+            precio: n(v(r, iPre)), obs: String(v(r, iObs)).trim(), ef: n(v(r, iEf)), orig: String(v(r, iOrig)).trim()
           });
         });
+        // (01/12) catálogo de la edición, para modificar pedidos
+        var cat = {}, rpd = datos.rprod;
+        if (rpd && rpd.table) {
+          var cA = col(rpd, /^id_producto$/i), cN = col(rpd, /^nombre$/i), cU = col(rpd, /unidad/i), cF = col(rpd, /fracciones/i),
+              cPr = col(rpd, /precio/i), cNP = col(rpd, /nombre_productor/i), cIP = col(rpd, /^id_productor$/i),
+              cT = col(rpd, /confirmado/i), cK = col(rpd, /stock/i);
+          rpd.table.rows.forEach(function (r) {
+            var id = String(v(r, cA)).trim(); if (!id) return;
+            var k = v(r, cK);
+            cat[id] = { id: id, nombre: String(v(r, cN)).trim(), unidad: String(v(r, cU)).trim() || 'unidad',
+              fr: String(v(r, cF) || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean),
+              precio: n(v(r, cPr)), productor: String(v(r, cNP)).trim(), idProductor: String(v(r, cIP)).trim(),
+              activo: String(v(r, cT)).trim() === 'Sí', tope: (k === '' || k === null) ? null : n(k) };
+          });
+        }
+        // lo ya pedido de cada producto en la edición (para "quedan")
+        var pedido = {};
+        Object.keys(items).forEach(function (idp) {
+          if (idp.indexOf('PED-' + datos.ed + '-') !== 0) return;
+          items[idp].forEach(function (x) { if (x.est.toLowerCase() !== 'faltante') pedido[x.prod] = (pedido[x.prod] || 0) + x.ef; });
+        });
         Object.keys(cons).forEach(function (k) { cons[k].pedidos.sort(function (a, b) { return a.ed < b.ed ? 1 : a.ed > b.ed ? -1 : 0; }); });
-        D = { cons: cons, items: items, ed: datos.ed };
+        D = { cons: cons, items: items, ed: datos.ed, cat: cat, pedido: pedido, estadoEd: datos.estadoEd || '' };
       }
 
       var elegido = '';
+
+      // ── Modificar un pedido desde el panel (01/12) ────────────────────────
+      // Guarda con el script de Google (sin Make): escribe Items y Pedidos y le
+      // manda al consumidor el correo con el detalle nuevo. Lo mismo servirá
+      // después para que cada consumidor modifique el suyo desde un link.
+      var URL_GUARDADO = 'https://script.google.com/macros/s/AKfycbzrsXFVNqXZ8y8snFU8Sleu763aAVAXJz9sXjciEZ5MT3vlfnfGpKbKPR3YaM1eP4OE/exec';
+      var CERRADOS = ['cancelado', 'armado', 'frío entregado', 'cajón entregado', 'entregado', 'no retirado', 'pasado a stock'];
+      var editando = null;          // { cons, ped, lineas, ... } mientras hay una modificación abierta
+      var ultimoMsg = {};           // id_pedido -> resultado del último guardado (se ve en la ficha)
+
+      // true = se puede modificar; 'galpon' = ya tiene recortes; false = cerrado
+      function modificable(p) {
+        if (!p || CERRADOS.indexOf(String(p.estado || '').toLowerCase()) !== -1) return false;
+        var its = D.items[p.id] || [];
+        if (its.some(function (x) { var e = x.est.toLowerCase(); return e === 'faltante' || e === 'descontado' || x.orig !== ''; })) return 'galpon';
+        return true;
+      }
+      function factor(f) { var m = /^(\d+)\/(\d+)$/.exec(f || ''); return m ? m[1] / m[2] : 1; }
+      var SIN_PLURAL = { kg: 1, g: 1, gr: 1, grs: 1, ml: 1, cc: 1, l: 1, lt: 1, lts: 1 };
+      function numTexto(v) {
+        var ent = Math.floor(v + 1e-9), resto = Math.round((v - ent) * 1000) / 1000;
+        var sim = { 0.5: '½', 0.25: '¼', 0.75: '¾', 0.333: '⅓', 0.667: '⅔' }[resto];
+        if (!resto) return String(ent);
+        if (!sim) return String(Math.round(v * 1000) / 1000).replace('.', ',');
+        return ent ? ent + ' ' + sim : sim;
+      }
+      function etiqueta(v, u) {
+        u = u || 'unidad';
+        if (v > 1 && !SIN_PLURAL[u.toLowerCase()]) u = /[aeiou]$/i.test(u) ? u + 's' : u + 'es';
+        return numTexto(v) + ' ' + u;
+      }
+      // Opciones de cantidad: enteros 1–10 + las fracciones del producto (½, 1 ½…) + la que ya tenía
+      function opciones(prod, actual) {
+        var p = D.cat[prod] || { fr: [], unidad: 'unidad' }, ops = [], vistos = {};
+        function sumar(c, f) {
+          var val = Math.round(c * factor(f) * 1000) / 1000;
+          if (!(val > 0) || vistos[val]) return;
+          vistos[val] = 1; ops.push({ c: c, f: f, v: val });
+        }
+        if (actual && actual.c > 0) sumar(actual.c, actual.f);
+        for (var i = 1; i <= 10; i++) sumar(i, '');
+        p.fr.forEach(function (t) {
+          var m = /^(\d+)\/(\d+)$/.exec(t), mx = /^(\d+)\s+(\d+)\/(\d+)$/.exec(t);
+          if (m && m[1] / m[2] < 1) { sumar(1, t); sumar(2, t); sumar(3, t); }
+          else if (mx) { var den = +mx[3]; sumar(Math.round((+mx[1] + mx[2] / den) * den), '1/' + den); }
+        });
+        return ops.sort(function (a, b) { return a.v - b.v; });
+      }
+      function quedan(prod) {
+        var p = D.cat[prod]; if (!p || p.tope === null) return null;
+        return Math.max(0, Math.round((p.tope - (D.pedido[prod] || 0)) * 1000) / 1000);
+      }
+      function abrirEditor(c, p) {
+        editando = { cons: c.id, ped: p, c: c, lineas: (D.items[p.id] || []).filter(function (x) { return x.cant > 0; }).map(function (x) {
+          var cp = D.cat[x.prod] || {};
+          return { idItem: x.idItem, prod: x.prod, nombre: x.nombre, productor: cp.productor || '', unidad: cp.unidad || 'unidad',
+            precio: x.precio, c: x.cant, f: x.frac, c0: x.cant, f0: x.frac, quitado: false };
+        }) };
+        delete ultimoMsg[p.id];
+        pintarEditor();
+      }
+      function totales() {
+        var sub = 0;
+        editando.lineas.forEach(function (l) { if (!l.quitado) sub += Math.round(l.c * factor(l.f) * l.precio); });
+        var ap = Math.round(sub * (editando.ped.porc || 0) / 100);
+        return { sub: sub, ap: ap, tot: sub + ap };
+      }
+      function hayCambios() {
+        return editando.lineas.some(function (l) { return !l.idItem ? !l.quitado : (l.quitado || l.c !== l.c0 || l.f !== l.f0); });
+      }
+      function pintarEditor() {
+        var f = document.getElementById('cs-ficha'), E = editando, p = E.ped;
+        var caja = f.querySelector('.ed-caja');
+        if (!caja) {
+          // reemplaza la tabla del pedido actual dentro de la ficha
+          var tabla = f.querySelector('.cs-ficha > div[style*="overflow-x"]');
+          caja = document.createElement('div'); caja.className = 'ed-caja';
+          if (tabla) tabla.parentNode.replaceChild(caja, tabla); else f.querySelector('.cs-ficha').appendChild(caja);
+          Array.prototype.forEach.call(f.querySelectorAll('.cs-tot, .cs-acc-ped, .cs-ficha > .ed-msg'), function (el) { el.style.display = 'none'; });
+        }
+        var t = totales();
+        var quien = '', clave = '';
+        try { quien = localStorage.getItem('nm_quien') || ''; clave = sessionStorage.getItem('nm_clave') || ''; } catch (e) {}
+        caja.innerHTML = E.lineas.map(function (l, i) {
+          var cls = l.quitado ? 'quitado' : !l.idItem ? 'nuevo' : (l.c !== l.c0 || l.f !== l.f0) ? 'cambio' : '';
+          var ops = opciones(l.prod, { c: l.c, f: l.f });
+          var tag = cls === 'nuevo' ? ' <span class="ed-tag n">nuevo</span>' : cls === 'cambio' ? ' <span class="ed-tag c">antes ' + esc(etiqueta(l.c0 * factor(l.f0), l.unidad)) + '</span>' : '';
+          return '<div class="ed-fila ' + cls + '"><span class="ed-n">' + esc(l.nombre) + tag +
+            '<small>' + esc(l.productor) + ' · ' + money(Math.round(l.c * factor(l.f) * l.precio)) + '</small></span>' +
+            '<select data-i="' + i + '"' + (l.quitado ? ' disabled' : '') + '>' + ops.map(function (o) {
+              return '<option value="' + o.c + '@' + o.f + '"' + (o.c === l.c && o.f === l.f ? ' selected' : '') + '>' + esc(etiqueta(o.v, l.unidad)) + '</option>';
+            }).join('') + '</select>' +
+            '<button type="button" class="ed-x" data-x="' + i + '" title="' + (l.quitado ? 'Volver a poner' : 'Quitar') + '">' + (l.quitado ? '↩' : '✕') + '</button></div>';
+        }).join('') +
+          '<div class="ed-add"><input type="search" placeholder="＋ Agregar producto" autocomplete="off"><div class="ed-sug"></div></div>' +
+          '<div class="ed-tot"><span>Aporte ' + (p.porc || 0) + ' %: ' + money(t.ap) + '</span><strong>' +
+            (t.tot !== p.total ? '<s>' + money(p.total) + '</s> ' : '') + money(t.tot) + '</strong></div>' +
+          '<div class="ed-acc"><input class="ed-quien" placeholder="Tu nombre" value="' + esc(quien) + '">' +
+            '<input class="ed-clave" type="password" placeholder="Clave de equipo" value="' + esc(clave) + '">' +
+            '<button type="button" class="btn btn--primary btn--small ed-guardar"' + (hayCambios() ? '' : ' disabled') + '>Guardar y avisar</button>' +
+            '<button type="button" class="btn btn--ghost btn--small ed-descartar">Descartar</button></div>' +
+          '<div class="ed-msg" hidden></div>' +
+          '<div class="ed-canc"><button type="button" class="ed-cancel">Cancelar el pedido entero</button>' +
+            '<div class="ed-canc-conf" hidden><input class="ed-motivo" placeholder="Motivo (opcional)"> ' +
+            '<button type="button" class="btn btn--small ed-canc-si">Sí, cancelar el pedido N.º ' + p.corr + '</button></div></div>';
+        enganchar(caja);
+      }
+      function enganchar(caja) {
+        var E = editando;
+        Array.prototype.forEach.call(caja.querySelectorAll('select[data-i]'), function (s) {
+          s.addEventListener('change', function () {
+            var l = E.lineas[+s.dataset.i], par = s.value.split('@');
+            l.c = +par[0]; l.f = par[1] || ''; pintarEditor();
+          });
+        });
+        Array.prototype.forEach.call(caja.querySelectorAll('[data-x]'), function (b) {
+          b.addEventListener('click', function () {
+            var i = +b.dataset.x, l = E.lineas[i];
+            if (!l.idItem && !l.quitado) E.lineas.splice(i, 1); else l.quitado = !l.quitado;
+            pintarEditor();
+          });
+        });
+        var inp = caja.querySelector('.ed-add input'), sug = caja.querySelector('.ed-sug');
+        inp.addEventListener('input', function () {
+          var q = sinTildes(inp.value.trim());
+          if (q.length < 2) { sug.innerHTML = ''; return; }
+          var hall = Object.keys(D.cat).map(function (k) { return D.cat[k]; }).filter(function (pr) {
+            return pr.activo && pr.precio >= 50 && (sinTildes(pr.nombre).indexOf(q) !== -1 || sinTildes(pr.productor).indexOf(q) !== -1);
+          }).slice(0, 8);
+          sug.innerHTML = hall.length ? hall.map(function (pr) {
+            var qd = quedan(pr.id);
+            return '<button type="button" data-p="' + esc(pr.id) + '"' + (qd === 0 ? ' class="agotado"' : '') + '>' + esc(pr.nombre) +
+              ' <small>· ' + esc(pr.productor) + ' · ' + money(pr.precio) + ' por ' + esc(pr.unidad) +
+              (qd !== null ? ' · ' + (qd > 0 ? 'quedan ' + numTexto(qd) : 'agotado') : '') + '</small></button>';
+          }).join('') : '<p class="meta" style="margin:6px 10px;">No hay productos de esta edición con ese nombre.</p>';
+          Array.prototype.forEach.call(sug.querySelectorAll('[data-p]'), function (b) {
+            b.addEventListener('click', function () { agregar(b.dataset.p); });
+          });
+        });
+        caja.querySelector('.ed-descartar').addEventListener('click', function () {
+          editando = null; pintarFicha(D.cons[elegido]);
+        });
+        caja.querySelector('.ed-guardar').addEventListener('click', function () { guardar('modificar'); });
+        caja.querySelector('.ed-cancel').addEventListener('click', function () {
+          var conf = caja.querySelector('.ed-canc-conf'); conf.hidden = !conf.hidden;
+        });
+        caja.querySelector('.ed-canc-si').addEventListener('click', function () { guardar('cancelar'); });
+      }
+      function agregar(prod) {
+        var E = editando, pr = D.cat[prod];
+        var ya = E.lineas.filter(function (l) { return l.prod === prod; })[0];
+        if (ya) { ya.quitado = false; pintarEditor(); return; }   // ya estaba: se ajusta su cantidad
+        var op = opciones(prod)[0] || { c: 1, f: '' };
+        var uno = opciones(prod).filter(function (o) { return o.v === 1; })[0];
+        if (uno) op = uno;
+        E.lineas.push({ idItem: '', prod: prod, nombre: pr.nombre, productor: pr.productor, unidad: pr.unidad, precio: pr.precio,
+          c: op.c, f: op.f, c0: 0, f0: '', quitado: false });
+        pintarEditor();
+      }
+      function mostrar(caja, html, error) {
+        var m = caja.querySelector('.ed-msg'); m.hidden = false; m.className = 'ed-msg' + (error ? ' error' : ''); m.innerHTML = html;
+      }
+      function guardar(accion) {
+        var E = editando, caja = document.querySelector('#cs-ficha .ed-caja');
+        var quien = caja.querySelector('.ed-quien').value.trim(), clave = caja.querySelector('.ed-clave').value.trim();
+        if (!clave) { mostrar(caja, 'Falta la clave de equipo.', true); return; }
+        try { localStorage.setItem('nm_quien', quien); sessionStorage.setItem('nm_clave', clave); } catch (e) {}
+        var cuerpo = { tipo: 'pedido', accion: accion, clave: clave, quien: quien, id_pedido: E.ped.id,
+          motivo: accion === 'cancelar' ? caja.querySelector('.ed-motivo').value.trim() : '',
+          lineas: E.lineas.filter(function (l) { return !l.quitado; }).map(function (l) {
+            return { id_item: l.idItem, id_producto: l.prod, cantidad: l.c, fraccion: l.f };
+          }) };
+        Array.prototype.forEach.call(caja.querySelectorAll('button, select, input'), function (b) { b.disabled = true; });
+        mostrar(caja, '⏳ Guardando…');
+        fetch(URL_GUARDADO, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (!res || !res.ok) {
+              var er = res && res.error;
+              var txt = er === 'clave' ? 'La clave de equipo no es correcta.'
+                : er === 'estado' ? 'El pedido ya está «' + esc(res.estado) + '»: no se modifica desde acá.'
+                : er === 'recortado' ? 'Este pedido ya tiene recortes del armado: los cambios van por Ajustes en el galpón.'
+                : 'No se pudo guardar (' + esc(er || 'sin respuesta') + '). No se cambió nada.';
+              pintarEditor(); mostrar(document.querySelector('#cs-ficha .ed-caja'), txt, true); return;
+            }
+            ultimoMsg[E.ped.id] = resumen(res, E, accion);
+            editando = null;
+            pintarFicha(D.cons[elegido]);
+            document.dispatchEvent(new Event('nm-panel-recargar'));
+          })
+          .catch(function () {
+            pintarEditor();
+            mostrar(document.querySelector('#cs-ficha .ed-caja'), 'Sin conexión con la planilla. Probá de nuevo: no se guardó nada.', true);
+          });
+      }
+      function resumen(res, E, accion) {
+        if (res.sin_cambios) return 'No había cambios para guardar.';
+        var h = '✓ ' + (accion === 'cancelar' ? 'Pedido cancelado.' : 'Guardado. Total nuevo: <strong>' + money(res.total) + '</strong>.');
+        var mail = E.c.mail;
+        var txtWa = accion === 'cancelar' ? 'Hola ' + E.c.nombre + ', cancelamos tu pedido N.º ' + E.ped.corr + ' de esta edición.'
+          : 'Hola ' + E.c.nombre + ', actualizamos tu pedido N.º ' + E.ped.corr + '. Total a abonar: ' + money(res.total) + '.';
+        if (res.correo === 'enviado') h += ' Le llegó el correo' + (mail ? ' a ' + esc(mail) : '') + '.';
+        else if (res.correo === 'sin_alias') h += '<br>⚠ El correo no salió: falta configurar el correo del Nodo en el script. Avisale por WhatsApp. <button type="button" class="cs-mini" data-copiar-txt="' + esc(txtWa) + '">Copiar mensaje</button>';
+        else if (res.correo === 'sin_email') h += '<br>⚠ No tiene correo cargado: avisale por WhatsApp. <button type="button" class="cs-mini" data-copiar-txt="' + esc(txtWa) + '">Copiar mensaje</button>';
+        else if (res.correo === 'error') h += '<br>⚠ El correo no salió. Avisale por WhatsApp. <button type="button" class="cs-mini" data-copiar-txt="' + esc(txtWa) + '">Copiar mensaje</button>';
+        if (res.productores && res.productores.length) {
+          var lst = res.productores.map(function (x) { return x.productor + ': ' + x.producto + ' — ' + x.antes + ' → ' + x.ahora; });
+          h += '<br>⚠ Las comandas ya salieron. Avisales a los productores: <button type="button" class="cs-mini" data-copiar-txt="' +
+            esc('Cambio en el pedido N.º ' + E.ped.corr + ':\n' + lst.join('\n')) + '">Copiar cambios</button><ul>' +
+            lst.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+        }
+        return h;
+      }
+      function engancharCopias(f) {
+        Array.prototype.forEach.call(f.querySelectorAll('[data-copiar-txt]'), function (b) {
+          b.addEventListener('click', function () {
+            var t = b.dataset.copiarTxt, orig = b.textContent;
+            var ok = function () { b.textContent = '✓ Copiado'; setTimeout(function () { b.textContent = orig; }, 1400); };
+            (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(ok, function () { window.prompt('Copiá:', t); });
+          });
+        });
+      }
       function buscar() {
         var res = document.getElementById('cs-res'), ficha = document.getElementById('cs-ficha');
         if (!D) { res.innerHTML = '<p class="meta">Leyendo la planilla…</p>'; return; }
@@ -1151,11 +1426,13 @@
           b.addEventListener('click', function () { elegido = c.id; buscar(); });
           res.appendChild(b);
         });
+        if (editando && editando.cons === elegido) return;   // no pisar una modificación a medio hacer
+        editando = null;
         pintarFicha(D.cons[elegido]);
       }
 
       function textoPedido(c, p) {
-        var its = (D.items[p.id] || []).filter(function (x) { return x.est.toLowerCase() !== 'cancelado'; });
+        var its = (D.items[p.id] || []).filter(function (x) { return x.est.toLowerCase() !== 'cancelado' && !(x.cant === 0 && x.est.toLowerCase() !== 'faltante'); });
         return 'Pedido N.º ' + p.corr + ' · ' + c.nombre + '\n' +
           its.map(function (x) { return '• ' + x.nombre + ' — ' + x.det + (x.est.toLowerCase() === 'faltante' ? ' (no llegó)' : ''); }).join('\n') +
           '\nTotal a abonar: ' + money(p.total);
@@ -1165,8 +1442,8 @@
         if (!its.length) return '<p class="meta">Sin productos registrados.</p>';
         return '<div style="overflow-x:auto;"><table class="lista"><thead><tr><th>Producto</th><th>Cantidad</th><th class="num">$</th><th class="num solo-planilla">Fila en Items</th></tr></thead><tbody>' +
           its.map(function (x) {
-            var falt = x.est.toLowerCase() === 'faltante';
-            return '<tr' + (falt ? ' style="color:#9A9488;"' : '') + '><td>' + esc(x.nombre) + (falt ? ' · <em>no llegó</em>' : '') + '</td><td>' + esc(x.det) +
+            var falt = x.est.toLowerCase() === 'faltante', quit = !falt && x.cant === 0;
+            return '<tr' + (falt || quit ? ' style="color:#9A9488;"' : '') + '><td>' + (quit ? '<s>' + esc(x.nombre) + '</s> · <em>quitado</em>' : esc(x.nombre) + (falt ? ' · <em>no llegó</em>' : '')) + '</td><td>' + (quit ? '' : esc(x.det)) +
               '</td><td class="num">' + money(x.sub) + '</td><td class="num solo-planilla" title="' + esc(x.idItem) + '">' + x.fila + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }
@@ -1193,9 +1470,12 @@
             '<p class="meta" style="margin:0;"><button type="button" class="cs-mini" style="margin-left:0;" data-ver-planilla>🔎 Ubicar en la planilla</button></p>' +
             '<p class="meta solo-planilla" style="margin:0;">ID del pedido: <strong style="overflow-wrap:anywhere;">' + esc(act.id) + '</strong> <button type="button" class="cs-mini" data-copiar="' + esc(act.id) + '">Copiar</button></p>' +
             tablaItems(act) +
-            '<p style="margin:0; display:flex; justify-content:space-between; gap:8px;"><span>Aporte ' + act.porc + ' %: ' + money(act.aporte) +
+            '<p class="cs-tot" style="margin:0; display:flex; justify-content:space-between; gap:8px;"><span>Aporte ' + act.porc + ' %: ' + money(act.aporte) +
             '</span><strong>Total ' + money(act.total) + '</strong></p>' +
-            '<p style="margin:0;"><button type="button" class="cs-mini" style="margin-left:0;" data-copiar-pedido="' + esc(act.id) + '">Copiar pedido para WhatsApp</button></p>';
+            '<p class="cs-acc-ped" style="margin:0;"><button type="button" class="cs-mini" style="margin-left:0;" data-copiar-pedido="' + esc(act.id) + '">Copiar pedido para WhatsApp</button>' +
+            (modificable(act) === true ? '<button type="button" class="cs-mini" data-modificar="' + esc(act.id) + '">✏️ Modificar pedido</button>' : '') + '</p>' +
+            (modificable(act) === 'galpon' ? '<p class="meta" style="margin:0;">Este pedido ya tiene recortes del armado: los cambios van por Ajustes en el galpón.</p>' : '') +
+            (ultimoMsg[act.id] ? '<div class="ed-msg">' + ultimoMsg[act.id] + '</div>' : '');
         } else {
           h += '<p class="meta" style="margin:0;">No hizo pedido en esta edición.</p>';
         }
@@ -1209,6 +1489,9 @@
         var bp = f.querySelector('[data-ver-planilla]');
         if (bp && f.classList.contains('ver-planilla')) bp.textContent = '✕ Ocultar datos de la planilla';
         if (bp) bp.addEventListener('click', function () { var on = f.classList.toggle('ver-planilla'); bp.textContent = on ? '✕ Ocultar datos de la planilla' : '🔎 Ubicar en la planilla'; });
+        var bm = f.querySelector('[data-modificar]');
+        if (bm) bm.addEventListener('click', function () { abrirEditor(c, act); });
+        engancharCopias(f);
         Array.prototype.forEach.call(f.querySelectorAll('[data-copiar],[data-copiar-pedido]'), function (b) {
           b.addEventListener('click', function () {
             var t = b.dataset.copiar || textoPedido(c, c.pedidos.filter(function (p) { return p.id === b.dataset.copiarPedido; })[0]);
@@ -1233,6 +1516,6 @@
   @media print { .globo-aviso-p { display: none !important; } }
 </style>
 <p class="globo-aviso-p" style="text-align:right;margin:34px auto 22px;max-width:720px;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Panel%20de%20pedidos" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 24/11 · sin pronóstico</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 01/12 · modificar pedidos</p>
 </body>
 </html>
