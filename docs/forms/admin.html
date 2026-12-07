@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Estadísticas · Nodo Matríz (admin)</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+  <link rel="icon" type="image/png" href="../assets/favicon-nodo.png">
+  <style>
+    .wrap { max-width: 980px; }
+    .aviso { background: rgba(110,142,85,.10); border-left: 4px solid var(--c-oliva); border-radius: 14px; padding: var(--s-3) var(--s-4); margin: var(--s-4) 0; font-size: .92rem; line-height: 1.5; color: var(--c-corteza); }
+    .aviso.rojo { background: rgba(166,64,43,.10); border-left-color: var(--c-rojo); }
+    .card-eq { background: var(--c-leche); border: 1px solid rgba(74,107,58,.14); border-radius: var(--r-card); padding: var(--s-4) var(--s-5); margin-top: var(--s-4); box-shadow: var(--sh-suave); }
+    .card-eq h2 { font-size: 1.25rem; margin: 0 0 var(--s-1); }
+    .card-eq h3 { font-size: 1rem; margin: 18px 0 6px; }
+    .meta { color: var(--c-tierra); font-size: .85rem; }
+    .fila-sel { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .fila-sel select, .login input { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1.5px solid #A8B894; background: #FDFBF5; }
+    .login { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .login input[type=password] { flex: 1 1 200px; }
+    .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: var(--s-4); }
+    @media (min-width: 640px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+    .kpi { background: var(--c-leche); border: 1px solid rgba(74,107,58,.14); border-radius: 14px; padding: 12px 14px; box-shadow: var(--sh-suave); }
+    .kpi .v { font-size: 1.55rem; font-weight: 700; color: var(--c-musgo); line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .kpi .l { font-size: .8rem; color: var(--c-tierra); margin-top: 4px; }
+    .kpi .d { font-size: .78rem; margin-top: 3px; font-weight: 600; }
+    .sube { color: #3d6b28; } .baja { color: var(--c-rojo); } .igual { color: var(--c-tierra); }
+    .graf { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 8px; }
+    .g { border: 1px solid rgba(74,107,58,.12); border-radius: 12px; padding: 10px 12px 6px; background: #fff; }
+    .g h4 { margin: 0 0 4px; font-size: .86rem; color: var(--c-corteza); font-weight: 600; }
+    .g svg { width: 100%; height: auto; display: block; }
+    #g-ritmo { grid-template-columns: minmax(0, 520px); }
+    .g svg text { font-family: inherit; }
+    .barra { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: .88rem; }
+    .barra .n { flex: 0 0 150px; color: var(--c-corteza); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .barra .b { flex: 1; height: 12px; background: rgba(110,142,85,.15); border-radius: 6px; overflow: hidden; position: relative; }
+    .barra .b i { display: block; height: 100%; background: var(--c-oliva); border-radius: 6px; }
+    .barra .b u { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--c-arcilla-oscuro); }
+    .barra .c { flex: 0 0 150px; text-align: right; color: var(--c-tierra); font-variant-numeric: tabular-nums; font-size: .84rem; }
+    .tabla { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.lista { width: 100%; border-collapse: collapse; font-size: .86rem; margin-top: 6px; }
+    table.lista th { text-align: left; font-size: .74rem; text-transform: uppercase; letter-spacing: .03em; color: var(--c-tierra); border-bottom: 1.5px solid rgba(74,107,58,.3); padding: 5px 6px; white-space: nowrap; }
+    table.lista td { border-bottom: 1px solid rgba(74,107,58,.1); padding: 5px 6px; }
+    table.lista .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.lista tr.sel td { background: rgba(196,149,67,.12); font-weight: 600; }
+    details.mas { margin-top: 8px; } details.mas summary { cursor: pointer; color: var(--c-oliva); font-weight: 600; font-size: .9rem; }
+    .chip { display: inline-block; font-size: .72rem; padding: 1px 8px; border-radius: 999px; background: #f1e7c9; color: #7a5a12; margin-left: 6px; vertical-align: middle; }
+    .wa { color: #1f8a4c; font-weight: 600; text-decoration: none; white-space: nowrap; }
+    .leyenda { display: flex; gap: 12px; font-size: .76rem; color: var(--c-tierra); margin-top: 2px; flex-wrap: wrap; }
+    .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+    [hidden] { display: none !important; }
+    .vis { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .84rem; color: var(--c-tierra); margin: 4px 0 0; }
+    .vis label { white-space: nowrap; cursor: pointer; }
+    .vis button { font: inherit; font-size: .8rem; background: none; border: 0; color: var(--c-oliva); text-decoration: underline; cursor: pointer; padding: 0; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="site-header fade-in">
+      <a class="site-mark" href="../">
+        <img src="../assets/logo-nodo-verde.png" alt="Nodo Matríz" style="width:48px; height:48px;">
+        <span><span class="site-mark__name">Nodo Matríz</span><span class="site-mark__sub">estadísticas · admin</span></span>
+      </a>
+    </header>
+
+    <section>
+      <h1>Estadísticas por edición</h1>
+      <p class="lead">Para comparar ediciones y decidir. Los números los calcula el script de la planilla; esta página solo los muestra con la clave de admin.</p>
+    </section>
+
+    <div class="card-eq" id="caja-login">
+      <h2>Entrar</h2>
+      <form class="login" id="form-login">
+        <input type="password" id="clave" placeholder="Clave de admin" autocomplete="current-password" required>
+        <label class="meta"><input type="checkbox" id="recordar" checked> recordar en esta computadora</label>
+        <button type="submit" class="btn btn--primary btn--small">Entrar</button>
+      </form>
+      <p class="meta" id="msg-login"></p>
+    </div>
+
+    <div id="tablero" hidden>
+      <p class="fila-sel">
+        <label>Edición: <select id="sel-ed"></select></label>
+        <label>Comparar con: <select id="sel-comp"></select></label>
+        <button type="button" class="btn btn--ghost btn--small" id="btn-act">↻ Actualizar</button>
+        <button type="button" class="btn btn--ghost btn--small" id="btn-salir">Salir</button>
+        <span class="meta" id="generado"></span>
+      </p>
+      <div class="vis" id="vis"></div>
+      <div class="aviso" id="aviso-curso" hidden></div>
+      <div class="kpis" id="kpis"></div>
+      <p class="meta" id="historial"></p>
+
+      <div class="card-eq">
+        <h2>Demanda</h2>
+        <p class="meta">La elegida va resaltada; la línea punteada es el promedio de las ediciones tildadas ya cerradas.</p>
+        <div class="graf" id="g-demanda"></div>
+        <h3>Ritmo de pedidos en la edición</h3>
+        <p class="meta" id="ritmo-txt"></p>
+        <div class="graf" id="g-ritmo"></div>
+        <div class="tabla"><table class="lista" id="t-demanda"></table></div>
+      </div>
+
+      <div class="card-eq">
+        <h2>Consumidores</h2>
+        <div class="graf" id="g-cons"></div>
+        <h3>Dejaron de pedir <span class="meta" id="perd-n"></span></h3>
+        <p class="meta">Compraron en al menos 2 de las 3 ediciones anteriores y no en esta. Para escribirles.</p>
+        <div class="tabla"><table class="lista" id="t-perdidos"></table></div>
+      </div>
+
+      <div class="card-eq">
+        <h2>Productores y oferta</h2>
+        <div class="graf" id="g-prod"></div>
+        <h3>Ventas por productor</h3>
+        <p class="meta"><span id="prod-comp"></span> «A pagar» es lo de los pedidos, sin sobrantes ni stock del Nodo.</p>
+        <div class="tabla"><table class="lista" id="t-productores"></table></div>
+        <h3>Ventas por categoría</h3>
+        <div id="b-cat"></div>
+        <h3>Cercanía de lo vendido</h3>
+        <div id="b-km"></div>
+        <h3>Productos más vendidos</h3>
+        <div class="tabla"><table class="lista" id="t-top"></table></div>
+        <h3>Productos nuevos <span class="meta" id="nuevos-n"></span></h3>
+        <p class="meta">Se vendieron por primera vez en esta edición.</p>
+        <div class="tabla"><table class="lista" id="t-nuevos"></table></div>
+        <div id="oferta"></div>
+      </div>
+
+      <div class="card-eq">
+        <h2>Eficiencia del sistema</h2>
+        <p class="meta">Cuántos pedidos tuvieron que cambiarse después de hechos: faltantes del productor, recortes en el armado y modificaciones del Nodo. Menos ajustes = stock mejor comunicado. No cuenta el peso real de carnes ni lo que cancela el consumidor.</p>
+        <div class="graf" id="g-ef"></div>
+        <div class="tabla"><table class="lista" id="t-ef"></table></div>
+      </div>
+
+      <div class="card-eq">
+        <h2>Operación</h2>
+        <p class="meta">Lo que se pidió y no llegó al consumidor, en pesos. «Peso real» es la diferencia de las carnes al pesarlas (+ cobró más).</p>
+        <div class="graf" id="g-op"></div>
+        <div class="tabla"><table class="lista" id="t-op"></table></div>
+      </div>
+
+      <div class="card-eq">
+        <h2>Plata</h2>
+        <div class="graf" id="g-plata"></div>
+        <div class="tabla"><table class="lista" id="t-plata"></table></div>
+        <p class="meta" id="anual"></p>
+      </div>
+    </div>
+    <p class="nm-version" style="text-align:center;font-size:.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 02/12 b · comparar y eficiencia</p>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbzrsXFVNqXZ8y8snFU8Sleu763aAVAXJz9sXjciEZ5MT3vlfnfGpKbKPR3YaM1eP4OE/exec';
+    var LS = 'nm_admin_clave';
+    var R = null, sel = null, compSel = 'prev', visibles = null;
+    var LS_VIS = 'nm_admin_vis';
+    try { visibles = JSON.parse(localStorage.getItem(LS_VIS) || 'null'); } catch (e) {}
+    function $(id) { return document.getElementById(id); }
+    function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function money(n) { return '$ ' + Math.round(n || 0).toLocaleString('es-AR'); }
+    function mill(n) { n = n || 0; return Math.abs(n) >= 1e6 ? '$ ' + (n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M' : Math.abs(n) >= 1e3 ? '$ ' + Math.round(n / 1e3).toLocaleString('es-AR') + ' mil' : money(n); }
+    function nf(n, d) { return n == null ? '–' : Number(n).toLocaleString('es-AR', { maximumFractionDigits: d == null ? 1 : d }); }
+    function corto(id) { return 'ED' + String(id).split('-').pop(); }
+    function leer() { try { return localStorage.getItem(LS) || sessionStorage.getItem(LS) || ''; } catch (e) { return ''; } }
+    function guardar(c, rec) { try { (rec ? localStorage : sessionStorage).setItem(LS, c); } catch (e) {} }
+    function borrar() { try { localStorage.removeItem(LS); sessionStorage.removeItem(LS); } catch (e) {} }
+
+    function pedir(clave, refrescar) {
+      $('msg-login').textContent = '⏳ Calculando… (puede tardar unos segundos)';
+      $('generado').textContent = '⏳ actualizando…';
+      return fetch(URL_SCRIPT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ tipo: 'admin', clave_admin: clave, refrescar: !!refrescar }) })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (!res || !res.ok) {
+            if (res && res.error === 'clave') { borrar(); mostrarLogin('La clave no es correcta.'); }
+            else mostrarLogin('No se pudo leer (' + esc(res && res.error || 'sin respuesta') + ').');
+            return;
+          }
+          R = res; $('caja-login').hidden = true; $('tablero').hidden = false;
+          $('generado').textContent = 'calculado ' + (res.generado || '');
+          var s = $('sel-ed'), eds = R.ediciones;
+          s.innerHTML = eds.slice().reverse().map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.id) + (e.estado && !/cerrad/i.test(e.estado) ? ' · ' + esc(e.estado) : '') + '</option>'; }).join('');
+          if (!sel || !eds.some(function (e) { return e.id === sel; })) sel = eds[eds.length - 1].id;
+          s.value = sel; armarControles(); pintar();
+        })
+        .catch(function (err) { console.error(err); mostrarLogin('Sin conexión con la planilla. Probá de nuevo.'); });
+    }
+    function mostrarLogin(msg) { $('caja-login').hidden = false; $('tablero').hidden = true; $('msg-login').textContent = msg || ''; }
+
+    // ── Gráficos (SVG simple) ─────────────────────────────────────────────
+    function barras(titulo, serie, fmt, opc) {
+      opc = opc || {};
+      var W = 300, H = 150, top = 18, base = H - 22, n = serie.length;
+      var max = Math.max.apply(null, serie.map(function (s) { return (s.v || 0) + (s.v2 || 0); }).concat([1]));
+      var bw = Math.min(34, (W - 10) / n * 0.62), paso = (W - 10) / n;
+      var out = '';
+      serie.forEach(function (s, i) {
+        var x = 5 + paso * i + (paso - bw) / 2, h1 = (s.v || 0) / max * (base - top), h2 = (s.v2 || 0) / max * (base - top);
+        var es = s.id === sel, col = es ? '#C49543' : '#6E8E55', col2 = es ? '#e2c98f' : '#bccca9';
+        if (s.v == null) { out += '<text x="' + (x + bw / 2) + '" y="' + (base - 4) + '" text-anchor="middle" font-size="10" fill="#8a8a7a">–</text>'; }
+        else {
+          out += '<rect x="' + x + '" y="' + (base - h1) + '" width="' + bw + '" height="' + Math.max(h1, 0.5) + '" rx="3" fill="' + col + '"><title>' + esc(s.id + ': ' + fmt(s.v)) + '</title></rect>';
+          if (s.v2) out += '<rect x="' + x + '" y="' + (base - h1 - h2) + '" width="' + bw + '" height="' + h2 + '" rx="3" fill="' + col2 + '"><title>' + esc(s.id + ': ' + fmt(s.v2)) + '</title></rect>';
+          out += '<text x="' + (x + bw / 2) + '" y="' + (base - h1 - h2 - 4) + '" text-anchor="middle" font-size="' + (es ? 10.5 : 9.5) + '" font-weight="' + (es ? 700 : 400) + '" fill="#2C2418">' + esc(fmt(s.v + (s.v2 || 0))) + '</text>';
+        }
+        out += '<text x="' + (x + bw / 2) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="10" fill="' + (es ? '#8B5A40' : '#6B5D4F') + '" font-weight="' + (es ? 700 : 400) + '">' + esc(s.et || corto(s.id)) + '</text>';
+      });
+      out += '<line x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '" stroke="#cfc6b2"/>';
+      var vals = serie.filter(function (s) { return s.v != null && !s.et && !s.curso; }).map(function (s) { return s.v + (s.v2 || 0); });
+      if (vals.length > 1) {
+        var pr = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length, yp = base - pr / max * (base - top);
+        out += '<line x1="2" x2="' + (W - 2) + '" y1="' + yp + '" y2="' + yp + '" stroke="#8B5A40" stroke-width="1" stroke-dasharray="4 3" opacity=".75"><title>promedio: ' + esc(fmt(pr)) + '</title></line>' +
+          '<text x="' + (W - 2) + '" y="' + (yp - 3) + '" text-anchor="end" font-size="8.5" fill="#8B5A40">prom. ' + esc(fmt(pr)) + '</text>';
+      }
+      return '<div class="g"><h4>' + esc(titulo) + '</h4><svg viewBox="0 0 ' + W + ' ' + H + '">' + out + '</svg>' + (opc.leyenda || '') + '</div>';
+    }
+    function apiladas(titulo, serie, fmt, nombres, colores) {
+      var W = 300, H = 150, top = 18, base = H - 22, n = serie.length;
+      var tot = serie.map(function (s) { return s.partes.reduce(function (a, b) { return a + (b || 0); }, 0); });
+      var max = Math.max.apply(null, tot.concat([1])), bw = Math.min(34, (W - 10) / n * 0.62), paso = (W - 10) / n, out = '';
+      serie.forEach(function (s, i) {
+        var x = 5 + paso * i + (paso - bw) / 2, y = base, es = s.id === sel;
+        if (es) out += '<rect x="' + (x - 4) + '" y="' + (top - 14) + '" width="' + (bw + 8) + '" height="' + (base - top + 14) + '" rx="5" fill="#C49543" opacity=".13"/>';
+        s.partes.forEach(function (v, j) {
+          var h = (v || 0) / max * (base - top); if (h <= 0) return; y -= h;
+          out += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" fill="' + colores[j] + '"><title>' + esc(corto(s.id) + ' · ' + nombres[j] + ': ' + fmt(v)) + '</title></rect>';
+        });
+        out += '<text x="' + (x + bw / 2) + '" y="' + (y - 4) + '" text-anchor="middle" font-size="' + (es ? 10.5 : 9.5) + '" font-weight="' + (es ? 700 : 400) + '" fill="#2C2418">' + esc(s.curso ? '–' : fmt(tot[i])) + '</text>' +
+          '<text x="' + (x + bw / 2) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="10" fill="' + (es ? '#8B5A40' : '#6B5D4F') + '" font-weight="' + (es ? 700 : 400) + '">' + esc(corto(s.id)) + '</text>';
+      });
+      out += '<line x1="0" x2="' + W + '" y1="' + base + '" y2="' + base + '" stroke="#cfc6b2"/>';
+      var ley = '<div class="leyenda">' + nombres.map(function (t, j) { return '<span><i style="background:' + colores[j] + '"></i>' + esc(t) + '</span>'; }).join('') + '</div>';
+      return '<div class="g"><h4>' + esc(titulo) + '</h4><svg viewBox="0 0 ' + W + ' ' + H + '">' + out + '</svg>' + ley + '</div>';
+    }
+    function enCurso(e) { return !!(e.estado && !/cerrad/i.test(e.estado)); }
+    function serie(campo) { return vis().map(function (e) { return { id: e.id, curso: enCurso(e), v: typeof campo === 'function' ? campo(e) : e[campo] }; }); }
+    function lista(items, fmt, ant) {
+      var max = Math.max.apply(null, items.map(function (x) { return Math.max(x[1], ant && ant[x[0]] || 0); }).concat([1]));
+      return items.map(function (x) {
+        var a = ant ? ant[x[0]] : null;
+        return '<div class="barra"><span class="n" title="' + esc(x[0]) + '">' + esc(x[0]) + '</span><span class="b"><i style="width:' + (x[1] / max * 100) + '%"></i>' +
+          (a ? '<u style="left:' + (a / max * 100) + '%" title="' + esc(compTxt()) + ': ' + esc(fmt(a)) + '"></u>' : '') + '</span><span class="c">' + esc(fmt(x[1])) +
+          (a != null ? ' ' + delta(x[1], a, true) : '') + '</span></div>';
+      }).join('');
+    }
+    function delta(v, a, chico, inverso) {
+      if (v == null || a == null || !a) return '';
+      var d = (v - a) / Math.abs(a) * 100, cls = Math.abs(d) < 1 ? 'igual' : (d > 0) !== !!inverso ? 'sube' : 'baja';
+      var t = (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + nf(Math.abs(d), 0) + ' %';
+      return chico ? '<small class="' + cls + '">' + t + '</small>' : '<div class="d ' + cls + '">' + t + ' vs ' + esc(compTxt()) + '</div>';
+    }
+    function deltaPts(v, a, inverso) {
+      if (v == null || a == null) return '';
+      var d = v - a, cls = Math.abs(d) < 0.5 ? 'igual' : (d > 0) !== !!inverso ? 'sube' : 'baja';
+      return '<div class="d ' + cls + '">' + (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + nf(Math.abs(d), 1) + ' pts vs ' + esc(compTxt()) + '</div>';
+    }
+    function ed() { return R.ediciones.filter(function (e) { return e.id === sel; })[0]; }
+    function anterior() { var i = R.ediciones.map(function (e) { return e.id; }).indexOf(sel); return i > 0 ? R.ediciones[i - 1] : null; }
+    // Ediciones tildadas (la elegida siempre se muestra)
+    function vis() { return R.ediciones.filter(function (e) { return e.id === sel || !visibles || visibles.indexOf(e.id) !== -1; }); }
+    // Contra qué se compara: la anterior, otra edición o el promedio de las tildadas (sin la elegida)
+    function prev() {
+      if (compSel === 'prom') return promedio(vis().filter(function (e) { return e.id !== sel && !enCurso(e); }));
+      if (compSel !== 'prev') return R.ediciones.filter(function (e) { return e.id === compSel && e.id !== sel; })[0] || anterior();
+      return anterior();
+    }
+    function compTxt() {
+      var p = prev(); if (!p) return '';
+      return p.id === 'prom' ? 'prom. ' + p.n + ' ed.' : corto(p.id);
+    }
+    function promedio(lista) {
+      if (!lista.length) return null;
+      var o = { id: 'prom', n: lista.length, productores: [], categorias: [] };
+      ['pedidos', 'total', 'ventas', 'aporte', 'ticket', 'consumidores', 'retencion', 'pct_faltante', 'productores_activos', 'pct_sin_ajuste', 'ajustes_100', 'a_productores'].forEach(function (k) {
+        var v = lista.map(function (e) { return e[k]; }).filter(function (x) { return x != null; });
+        o[k] = v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null;
+      });
+      var pr = {}, cat = {};
+      lista.forEach(function (e) {
+        e.productores.forEach(function (x) { var y = pr[x.id] = pr[x.id] || { id: x.id, nombre: x.nombre, ventas: 0 }; y.ventas += x.ventas; });
+        e.categorias.forEach(function (x) { cat[x[0]] = (cat[x[0]] || 0) + x[1]; });
+      });
+      o.productores = Object.keys(pr).map(function (k) { pr[k].ventas = pr[k].ventas / lista.length; return pr[k]; });
+      o.categorias = Object.keys(cat).map(function (k) { return [k, cat[k] / lista.length]; });
+      return o;
+    }
+    function armarControles() {
+      var eds = R.ediciones, c = $('sel-comp');
+      c.innerHTML = '<option value="prev">la anterior</option><option value="prom">el promedio de las tildadas</option>' +
+        eds.slice().reverse().filter(function (e) { return e.id !== sel; }).map(function (e) { return '<option value="' + esc(e.id) + '">' + esc(e.id) + '</option>'; }).join('');
+      c.value = compSel;
+      if (c.value !== compSel) { compSel = 'prev'; c.value = 'prev'; }
+      $('vis').innerHTML = 'En gráficos y tablas: ' + eds.map(function (e) {
+        var on = e.id === sel || !visibles || visibles.indexOf(e.id) !== -1;
+        return '<label><input type="checkbox" value="' + esc(e.id) + '"' + (on ? ' checked' : '') + (e.id === sel ? ' disabled' : '') + '> ' + esc(corto(e.id)) + '</label>';
+      }).join('') + '<button type="button" data-v="todas">todas</button><button type="button" data-v="3">últimas 3</button>';
+      Array.prototype.forEach.call($('vis').querySelectorAll('input'), function (i) {
+        i.addEventListener('change', function () {
+          visibles = Array.prototype.filter.call($('vis').querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+          guardarVis(); pintar();
+        });
+      });
+      Array.prototype.forEach.call($('vis').querySelectorAll('button'), function (b) {
+        b.addEventListener('click', function () {
+          visibles = b.dataset.v === 'todas' ? null : eds.slice(-3).map(function (e) { return e.id; });
+          guardarVis(); armarControles(); pintar();
+        });
+      });
+    }
+    function guardarVis() { try { if (visibles) localStorage.setItem(LS_VIS, JSON.stringify(visibles)); else localStorage.removeItem(LS_VIS); } catch (e) {} }
+    function tabla(id, cab, filas) {
+      $(id).innerHTML = '<thead><tr>' + cab.map(function (c) { return '<th' + (c[1] ? ' class="num"' : '') + '>' + esc(c[0]) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        (filas.length ? filas.join('') : '<tr><td colspan="' + cab.length + '" class="meta">Sin datos.</td></tr>') + '</tbody>';
+    }
+
+    function pintar() {
+      var E = ed(), P = prev() || {};
+      var curso = enCurso(E);
+      $('aviso-curso').hidden = !curso;
+      $('aviso-curso').innerHTML = 'La ' + esc(E.id) + ' está «' + esc(E.estado) + '»: los números todavía pueden cambiar (faltantes, recortes y sobrantes se cargan después de la recepción).';
+      // KPIs
+      var k = [
+        [nf(E.pedidos, 0), 'pedidos', delta(E.pedidos, P.pedidos)],
+        [mill(E.total), 'total a abonar', delta(E.total, P.total)],
+        [money(E.ticket), 'ticket promedio', delta(E.ticket, P.ticket)],
+        [nf(E.consumidores, 0), 'consumidores · ' + (E.nuevos == null ? 'sin historial' : nf(E.nuevos, 0) + ' nuevos'), delta(E.consumidores, P.consumidores)],
+        [E.retencion == null ? '–' : nf(E.retencion) + ' %', 'volvieron de la edición anterior', deltaPts(E.retencion, P.retencion)],
+        [nf(E.pct_faltante) + ' %', 'faltante del productor', deltaPts(E.pct_faltante, P.pct_faltante, true)],
+        [mill(E.aporte), 'aporte al Nodo', delta(E.aporte, P.aporte)],
+        [E.pct_sin_ajuste == null || enCurso(E) ? '–' : nf(E.pct_sin_ajuste) + ' %', 'pedidos sin ajustes', deltaPts(E.pct_sin_ajuste, P.pct_sin_ajuste)]
+      ];
+      var e0 = R.ediciones[0], e1 = R.ediciones[1];
+      $('historial').textContent = 'Historial desde la ' + corto(e0.id) + (e1 ? ': los «nuevos» de la ' + corto(e1.id) + ' están inflados.' : '.');
+      $('kpis').innerHTML = k.map(function (x) { return '<div class="kpi"><div class="v">' + x[0] + '</div><div class="l">' + x[1] + '</div>' + (x[2] || '') + '</div>'; }).join('');
+
+      // Demanda
+      $('g-demanda').innerHTML = barras('Pedidos', serie('pedidos'), function (v) { return nf(v, 0); }) +
+        barras('Total a abonar', serie('total'), mill) +
+        barras('Ticket promedio', serie('ticket'), function (v) { return '$' + nf(v / 1000, 0) + 'k'; }) +
+        barras('Productos por pedido', serie('items_por_pedido'), function (v) { return nf(v); });
+      var pd = E.por_dia || [];
+      $('g-ritmo').innerHTML = pd.length ? barras('Pedidos por día · ' + E.id, pd.map(function (x) {
+        var d = new Date(x[0] + 'T12:00:00'); return { id: x[0], v: x[1], et: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()] + ' ' + x[0].slice(8) };
+      }), function (v) { return nf(v, 0); }) : '';
+      $('ritmo-txt').textContent = E.ritmo_primer_dia == null ? '' : nf(E.ritmo_primer_dia) + ' % de los pedidos llegó en las primeras 24 h y ' + nf(E.ritmo_ultimo_dia) + ' % en las últimas 24 h antes del cierre.';
+      tabla('t-demanda', [['Edición'], ['Pedidos', 1], ['Total', 1], ['Ticket', 1], ['Prod./pedido', 1], ['Galpón', 1], ['Domicilio', 1], ['1.er día', 1], ['Últ. día', 1]],
+        vis().slice().reverse().map(function (e) {
+          return '<tr' + (e.id === sel ? ' class="sel"' : '') + '><td>' + esc(e.id) + '</td><td class="num">' + nf(e.pedidos, 0) + '</td><td class="num">' + money(e.total) +
+            '</td><td class="num">' + money(e.ticket) + '</td><td class="num">' + nf(e.items_por_pedido) + '</td><td class="num">' + nf(e.galpon, 0) + '</td><td class="num">' + nf(e.domicilio, 0) +
+            '</td><td class="num">' + nf(e.ritmo_primer_dia) + ' %</td><td class="num">' + nf(e.ritmo_ultimo_dia) + ' %</td></tr>';
+        }));
+
+      // Consumidores
+      var ley = '<div class="leyenda"><span><i style="background:#6E8E55"></i>repiten</span><span><i style="background:#bccca9"></i>nuevos</span></div>';
+      $('g-cons').innerHTML = barras('Consumidores (repiten + nuevos)', R.ediciones.map(function (e) {
+        return { id: e.id, v: e.recurrentes == null ? e.consumidores : e.recurrentes, v2: e.nuevos || 0 };
+      }), function (v) { return nf(v, 0); }, { leyenda: ley }) +
+        barras('Volvieron de la edición anterior', serie('retencion'), function (v) { return nf(v, 0) + '%'; }) +
+        barras('Peso de los 20 que más compran', serie('top20'), function (v) { return nf(v, 0) + '%'; });
+      var perd = E.perdidos;
+      $('perd-n').textContent = perd ? '· ' + perd.length + (perd.length === 60 ? '+' : '') : '';
+      tabla('t-perdidos', [['Nombre'], ['Última', 1], ['Ediciones', 1], ['']], (perd || []).map(function (x) {
+        var tel = String(x.tel || '').replace(/\D/g, '');
+        return '<tr><td>' + esc(x.nombre) + '</td><td class="num">' + esc(corto(x.ultima)) + '</td><td class="num">' + x.ediciones + '</td><td class="num">' +
+          (tel.length >= 10 ? '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/' + esc(tel) + '">WhatsApp</a>' : '') + '</td></tr>';
+      }));
+      if (!perd) $('t-perdidos').innerHTML = '<tbody><tr><td class="meta">Hace falta historial de al menos 2 ediciones anteriores.</td></tr></tbody>';
+
+      // Productores
+      $('g-prod').innerHTML = barras('Productores con ventas', serie('productores_activos'), function (v) { return nf(v, 0); }) +
+        barras('Productos distintos vendidos', serie('productos_vendidos'), function (v) { return nf(v, 0); }) +
+        barras('Productos nuevos vendidos', serie('productos_nuevos'), function (v) { return nf(v, 0); });
+      $('prod-comp').textContent = P.id ? 'Contra ' + (P.id === 'prom' ? 'el promedio de ' + P.n + ' ediciones' : 'la ' + P.id) + '.' : '';
+      var ant = {}; (P.productores || []).forEach(function (x) { ant[x.id] = x; });
+      var filasP = E.productores.map(function (x) {
+        var a = ant[x.id];
+        return '<tr><td>' + esc(x.nombre) + (P.id && !a ? '<span class="chip">' + (P.id === 'prom' ? 'sin historial' : 'no estaba') + '</span>' : '') + '</td><td class="num">' + money(x.ventas) + '</td><td class="num">' + (a ? delta(x.ventas, a.ventas, true) : '') +
+          '</td><td class="num">' + money(x.a_pagar) + '</td><td class="num">' + x.productos + '</td><td class="num' + (x.pct_faltante >= 5 ? ' baja' : '') + '">' + (x.faltante ? nf(x.pct_faltante) + ' %' : '–') + '</td></tr>';
+      });
+      (P.productores || []).forEach(function (a) {
+        if (!E.productores.some(function (x) { return x.id === a.id; }) && a.ventas > 0)
+          filasP.push('<tr><td>' + esc(a.nombre) + '<span class="chip">no vendió</span></td><td class="num">$ 0</td><td class="num"><small class="baja">' + esc(compTxt()) + ': ' + money(a.ventas) + '</small></td><td class="num">–</td><td class="num">0</td><td class="num">–</td></tr>');
+      });
+      var MOSTRAR = 15, extra = filasP.length - MOSTRAR;
+      filasP = filasP.map(function (h, i) { return i < MOSTRAR ? h : h.replace('<tr>', '<tr class="extra" hidden>'); });
+      if (extra > 0) filasP.push('<tr class="ver-mas"><td colspan="6"><button type="button" class="btn btn--ghost btn--small">Ver los ' + extra + ' restantes</button></td></tr>');
+      tabla('t-productores', [['Productor'], ['Ventas', 1], ['vs ant.', 1], ['A pagar', 1], ['Productos', 1], ['Faltante', 1]], filasP);
+      var vm = document.querySelector('#t-productores .ver-mas button');
+      if (vm) vm.addEventListener('click', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('#t-productores tr.extra'), function (t) { t.hidden = false; });
+        vm.parentNode.parentNode.hidden = true;
+      });
+      var antCat = {}; (P.categorias || []).forEach(function (x) { antCat[x[0]] = x[1]; });
+      $('b-cat').innerHTML = lista(E.categorias, mill, P.id ? antCat : null) + (P.id ? '<p class="meta">La rayita marrón es ' + esc(P.id === 'prom' ? 'el promedio' : 'la ' + P.id) + '.</p>' : '');
+      var tot = E.cercania.reduce(function (a, x) { return a + x[1]; }, 0);
+      $('b-km').innerHTML = lista(E.cercania.filter(function (x) { return x[1] > 0; }), function (v) { return nf(v / tot * 100, 0) + ' % · ' + mill(v); });
+      tabla('t-top', [['Producto'], ['Productor'], ['Ventas', 1]], E.top_productos.map(function (x) {
+        return '<tr><td>' + esc(x.nombre) + '</td><td class="meta">' + esc(x.productor) + '</td><td class="num">' + money(x.ventas) + '</td></tr>';
+      }));
+      $('nuevos-n').textContent = E.productos_nuevos == null ? '' : '· ' + E.productos_nuevos;
+      tabla('t-nuevos', [['Producto'], ['Productor'], ['Ventas', 1]], (E.nuevos_lista || []).map(function (x) {
+        return '<tr><td>' + esc(x.nombre) + '</td><td class="meta">' + esc(x.productor) + '</td><td class="num">' + money(x.ventas) + '</td></tr>';
+      }));
+      var O = E.oferta;
+      $('oferta').innerHTML = !O ? '' : '<h3>Oferta de la edición en curso</h3><p class="meta">' + nf(O.publicados, 0) + ' productos publicados · ' +
+        nf(O.sin_ventas.length, 0) + ' sin ventas (' + nf(O.sin_ventas.length / O.publicados * 100, 0) + ' %) · ' + nf(O.agotados.length, 0) + ' agotados por tope de stock.</p>' +
+        '<details class="mas"><summary>Agotados (' + O.agotados.length + '): demanda que pudo quedar sin cubrir</summary><div class="tabla"><table class="lista"><tbody>' +
+        O.agotados.map(function (x) { return '<tr><td>' + esc(x.nombre) + '</td><td class="meta">' + esc(x.productor) + '</td><td class="num">tope ' + nf(x.tope) + ' ' + esc(x.unidad) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' +
+        '<details class="mas"><summary>Sin ventas (' + O.sin_ventas.length + '): para revisar en la curaduría</summary><div class="tabla"><table class="lista"><tbody>' +
+        O.sin_ventas.map(function (x) { return '<tr><td>' + esc(x.nombre) + '</td><td class="meta">' + esc(x.productor) + '</td><td class="meta">' + esc(x.cat) + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+
+      // Eficiencia
+      var colA = ['#4A6B3A', '#C49543', '#B07D62'];
+      $('g-ef').innerHTML = barras('Pedidos sin ajustes', serie(function (e) { return enCurso(e) ? null : e.pct_sin_ajuste; }), function (v) { return nf(v, 0) + '%'; }) +
+        apiladas('Ajustes cada 100 pedidos', vis().map(function (e) {
+          var n = e.pedidos || 1, a = e.ajustes || {};
+          return { id: e.id, curso: enCurso(e), partes: enCurso(e) ? [0, 0, 0] : [a.faltante / n * 100, a.armado / n * 100, a.modificado / n * 100] };
+        }), function (v) { return nf(v, 0); }, ['faltante del productor', 'recorte en armado', 'modificado por el Nodo'], colA);
+      tabla('t-ef', [['Edición'], ['Pedidos', 1], ['Sin ajustes', 1], ['Faltantes', 1], ['Recortes', 1], ['Modificados', 1], ['Cada 100 ped.', 1], ['Cancel. ítems', 1], ['Peso real', 1]],
+        vis().slice().reverse().map(function (e) {
+          var a = e.ajustes || {};
+          if (enCurso(e)) return '<tr' + (e.id === sel ? ' class="sel"' : '') + '><td>' + esc(e.id) + '</td><td class="num">' + nf(e.pedidos, 0) + '</td><td colspan="7" class="meta">en curso: los ajustes se cargan después de la recepción</td></tr>';
+          return '<tr' + (e.id === sel ? ' class="sel"' : '') + '><td>' + esc(e.id) + '</td><td class="num">' + nf(e.pedidos, 0) + '</td><td class="num">' + nf(e.pct_sin_ajuste) + ' %</td><td class="num">' + nf(a.faltante, 0) +
+            '</td><td class="num">' + nf(a.armado, 0) + '</td><td class="num">' + nf(a.modificado, 0) + '</td><td class="num"><strong>' + nf(e.ajustes_100) + '</strong></td><td class="num">' + nf(a.cancelado, 0) +
+            '</td><td class="num">' + nf(a.peso, 0) + '</td></tr>';
+        }));
+
+      // Operación
+      $('g-op').innerHTML = barras('Faltante del productor', serie('pct_faltante'), function (v) { return nf(v) + '%'; }) +
+        barras('Recortes en el armado', serie(function (e) { return e.recortes.armado; }), mill) +
+        barras('Sobrantes', serie(function (e) { return e.sobrantes.monto; }), mill);
+      tabla('t-op', [['Edición'], ['Faltante prod.', 1], ['Recorte armado', 1], ['Cancelado', 1], ['Peso real', 1], ['Pedidos modif.', 1], ['Sobrantes', 1]],
+        vis().slice().reverse().map(function (e) {
+          var r = e.recortes;
+          return '<tr' + (e.id === sel ? ' class="sel"' : '') + '><td>' + esc(e.id) + '</td><td class="num">' + money(r.productor) + ' <small class="meta">' + nf(e.pct_faltante) + '%</small></td><td class="num">' + money(r.armado) +
+            '</td><td class="num">' + money(r.cancelado) + (e.cancelados ? ' <small class="meta">(' + e.cancelados + ')</small>' : '') + '</td><td class="num">' + (r.peso_items ? (r.peso > 0 ? '+' : '') + money(r.peso) : '–') +
+            '</td><td class="num">' + nf(e.modificados, 0) + '</td><td class="num">' + (e.sobrantes.n ? money(e.sobrantes.monto) + ' <small class="meta">(' + e.sobrantes.n + ')</small>' : '–') + '</td></tr>';
+        }));
+
+      // Plata
+      $('g-plata').innerHTML = barras('Aporte al Nodo', serie('aporte'), mill) + barras('A productores (pedidos)', serie('a_productores'), mill);
+      tabla('t-plata', [['Edición'], ['Productos', 1], ['Aporte', 1], ['% aporte', 1], ['Total cobrado', 1], ['A productores', 1]],
+        vis().slice().reverse().map(function (e) {
+          return '<tr' + (e.id === sel ? ' class="sel"' : '') + '><td>' + esc(e.id) + '</td><td class="num">' + money(e.ventas) + '</td><td class="num">' + money(e.aporte) +
+            '</td><td class="num">' + nf(e.ventas ? e.aporte / e.ventas * 100 : 0) + ' %</td><td class="num">' + money(e.total) + '</td><td class="num">' + money(e.a_productores) + '</td></tr>';
+        }));
+      $('anual').innerHTML = Object.keys(R.aporte_anual || {}).map(function (a) { return 'Aporte acumulado ' + esc(a) + ': <strong>' + money(R.aporte_anual[a]) + '</strong>'; }).join(' · ');
+    }
+
+    $('form-login').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var c = $('clave').value.trim(); if (!c) return;
+      guardar(c, $('recordar').checked); pedir(c);
+    });
+    $('sel-ed').addEventListener('change', function () { sel = this.value; armarControles(); pintar(); });
+    $('sel-comp').addEventListener('change', function () { compSel = this.value; pintar(); });
+    $('btn-act').addEventListener('click', function () { var c = leer(); if (c) pedir(c, true); else mostrarLogin(); });
+    $('btn-salir').addEventListener('click', function () { borrar(); R = null; $('clave').value = ''; mostrarLogin('Saliste. La clave se borró de esta computadora.'); });
+    var c0 = leer(); if (c0) pedir(c0); else $('msg-login').textContent = '';
+  })();
+  </script>
+</body>
+</html>
