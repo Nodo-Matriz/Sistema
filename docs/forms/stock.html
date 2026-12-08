@@ -444,7 +444,7 @@
 
   </main>
 
-  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 08/12 · sin stock y corregir nombre</p>
+  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 09/12 · sin stock y corregir nombre (Tipo Título)</p>
 
   <script src="../assets/form-logic.js"></script>
   <script>
@@ -1189,6 +1189,16 @@
 
     // ── Arrancar ─────────────────────────────────────────────────
     var tbodyEl = document.getElementById('tbody-stock');
+    // (09/12) El nombre corregido queda siempre en Tipo Título: al salir del
+    // campo se reescribe solo (igual que en los productos nuevos).
+    tbodyEl.addEventListener('focusout', function (e) {
+      var el = e.target;
+      if (!el.dataset || el.dataset.campo !== 'nombre_nuevo') return;
+      var tr = el.closest('tr[data-id]'), base = baseline[tr.dataset.id];
+      if (base && el.value.replace(/\s+/g, ' ').trim() === base.nombre) return;   // no lo cambió
+      var t = tipoTitulo(el.value);
+      if (t && t !== el.value) { el.value = t; onCambioInput({ target: el, type: 'change' }); }
+    });
     tbodyEl.addEventListener('input', onCambioInput);
     tbodyEl.addEventListener('change', onCambioInput);
 

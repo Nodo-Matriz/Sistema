@@ -178,10 +178,18 @@
     .fr-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 8px; }
     .fr-cab strong { font-size: 1.05rem; }
     .fr-tot { font-size: .85rem; color: #6E6253; white-space: nowrap; }
-    .fr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .fr-chips { display: flex; flex-direction: column; gap: 8px; }
     .fr-chip { font: inherit; display: inline-flex; align-items: baseline; gap: 6px; min-height: 46px; padding: 8px 14px;
       border-radius: 12px; border: 2px solid var(--c-oliva, #4A6B3A); background: #fff; color: #2C2418; cursor: pointer; text-align: left; }
-    .fr-chip .t { font-weight: 700; }
+    .fr-chip .t { font-weight: 700; flex: 1; }
+    /* (09/12) fila por tamaño: "5 × ½ kg" + cuadro de confirmación a la derecha */
+    .fr-chip { width: 100%; align-items: center; font-size: 1.1rem; }
+    .fr-chip .x { order: 0; }
+    .fr-chip .ok { width: 34px; height: 34px; border: 2.5px solid var(--c-oliva, #4A6B3A); border-radius: 8px; flex: 0 0 34px;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 800; background: #fff; }
+    .fr-chip.hecho .ok { border-color: #fff; color: #3E7A3A; }
+    .fr-chip.hecho .ok::after { content: '✓'; }
+    .fr-chip.cero .ok, .fr-chip.nope .ok, .fr-chip.espera .ok { visibility: hidden; }
     .fr-chip .x { font-size: 1.15rem; font-weight: 700; color: var(--c-musgo, #34502A); }
     .fr-chip .ant { font-size: .78rem; color: #9A5B0E; }
     .fr-chip.marcado, .fr-chip.hecho { background: #3E7A3A; border-color: #3E7A3A; color: #fff; }
@@ -244,6 +252,12 @@
     }
     .item.sobra .linea-nombre { color: #24496f; }
     .item.sobra .nota-novedad { display: block; color: #2f5d8c; }
+    /* (09/12) llegó algo que nadie pidió */
+    .no-pedido-fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .no-pedido-fila .np-prod { flex: 1 1 180px; font: inherit; padding: 8px; }
+    .no-pedido-fila .np-cant { width: 90px; font: inherit; padding: 8px; }
+    .no-pedido-fila .np-x { background: none; border: 0; font-size: 1.2rem; color: #A6402B; cursor: pointer; }
+    .btn-no-pedido { margin: 8px 0 4px; font: inherit; background: none; border: 1.5px dashed #6E8E55; color: #4A6B3A; border-radius: 10px; padding: 10px 14px; width: 100%; cursor: pointer; }
     .tabla-sobrantes { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
     .tabla-sobrantes th, .tabla-sobrantes td { padding: 6px 8px; border-bottom: 1px solid rgba(0,0,0,0.08); text-align: left; vertical-align: top; }
     .tabla-sobrantes td.num, .tabla-sobrantes th.num { text-align: right; white-space: nowrap; }
@@ -981,6 +995,7 @@
       <div class="aviso" id="aviso-borrador" style="display:none;"></div>
       <div id="bolsas" style="display:none;"></div>
       <div id="lista-items"></div>
+      <div id="no-pedido"></div>
       <p class="progreso" id="progreso"></p>
 
       <div class="campo">
@@ -1187,6 +1202,7 @@
           <button type="button" data-vista="cajon">📦 Armado de cajones</button>
           <button type="button" data-vista="frio">❄ Puesto de frío</button>
           <button type="button" data-vista="noentregados">🕓 No entregados</button>
+          <button type="button" data-vista="domicilio">🚚 Domicilio</button>
         </div>
         <div class="campo" style="margin-top:4px;">
           <label for="filtro-productor">Filtrar por productor</label>
@@ -1302,6 +1318,8 @@
       // del formulario de la edición (orden_categorias); 3) si tampoco, por
       // orden alfabético. Sin categoría conocida, al final de todo.
       var categoriaProd = {};   // id_producto -> categoría (Productos!I)
+      var catalogoProductor = {};   // (09/12) id_productor -> [{id, nombre, unidad}] (todos sus productos)
+      var pesoProd = {};        // (08/12) Productos!X: 'kg' = se cobra por peso · número = kg aprox. por unidad
       var ordenArmado = {};     // categoría normalizada -> número (hoja Orden_Armado)
       var ordenForm = {};       // categoría normalizada -> posición en el formulario
       var consPrevios = {};     // id_consumidor -> true si pidió en una edición anterior
@@ -1350,6 +1368,14 @@
         if (lineas.length) cacheVerd[id] = mejor;
         return mejor;
       }
+      // (09/12) Orden de los cortes dentro de Carnes (se edita en ⚙ Orden de armado)
+      var ORDEN_CARNES = [];
+      function esCatCarnes(id) { return normCat(categoriaProd[id]) === 'carnes'; }
+      function posCarne(id) {
+        var n = normCat(infoProducto(id).nombre);
+        for (var i = 0; i < ORDEN_CARNES.length; i++) if (normCat(ORDEN_CARNES[i]) === n) return i;
+        return -1;
+      }
       function esVerduleria(id) { return CATS_VERDULERIA.hasOwnProperty(normCat(categoriaProd[id])); }
       // sub-título que se muestra en el cajón
       function etiquetaCategoria(id) {
@@ -1379,6 +1405,10 @@
             var c = String(infoProducto(ida).nombre).localeCompare(String(infoProducto(idb).nombre), 'es');
             if (c) return c;
           }
+        }
+        if (esCatCarnes(ida) && esCatCarnes(idb)) {
+          var qa = posCarne(ida), qb = posCarne(idb);
+          if ((qa === -1 ? 1000 : qa) !== (qb === -1 ? 1000 : qb)) return (qa === -1 ? 1000 : qa) - (qb === -1 ? 1000 : qb);
         }
         return a.k - b.k;   // dentro de la categoría, el orden del pedido
       }
@@ -1414,6 +1444,7 @@
           verdPalabras = ORDEN_VERDULERIA.map(function (e) { return normCat(e).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean); });
           cacheVerd = {};
         }
+        if (cfg.carn && cfg.carn.length) ORDEN_CARNES = cfg.carn.slice();
         ordenGuardado = cfg;
       }
       function parseConfigApp(res) {
@@ -1457,7 +1488,16 @@
           nuevos[normCat(nom)] = 1;
           (normCat(categoriaProd[id]) === 'frutas' ? frut : hort).push(nom);
         });
-        return { cats: cats, hort: hort, frut: frut, nuevos: nuevos };
+        var carn = ORDEN_CARNES.slice(), vistosC = {};
+        carn.forEach(function (n) { vistosC[normCat(n)] = 1; });
+        Object.keys(enEd).filter(esCatCarnes).map(function (id) { return String(infoProducto(id).nombre || '').trim(); })
+          .sort(function (a, b) { return a.localeCompare(b, 'es'); })
+          .forEach(function (nom) {
+            if (!nom || vistosC[normCat(nom)]) return;
+            vistosC[normCat(nom)] = 1; carn.push(nom);
+            if (ORDEN_CARNES.length) nuevos[normCat(nom)] = 1;
+          });
+        return { cats: cats, hort: hort, frut: frut, carn: carn, nuevos: nuevos };
       }
       var ordenEdit = null;
       function pintarOrden() {
@@ -1482,6 +1522,7 @@
           bloque('cats', 'Categorías', 'El orden en que se recorre el galpón.') +
           bloque('hort', 'Hortalizas', 'Alcanza con el nombre corto (por ejemplo "Zanahoria").') +
           bloque('frut', 'Frutas', '') +
+          (ordenEdit.carn.length ? bloque('carn', 'Carnes', 'El orden de los cortes en la bolsa.') : '') +
           '<div class="acciones" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">' +
           '<button type="button" id="orden-guardar" class="btn-orden-ok">Guardar orden</button>' +
           '<button type="button" id="orden-cancelar">Cancelar</button></div><div id="orden-msg" style="margin-top:8px;"></div>';
@@ -1500,7 +1541,7 @@
         var quien = valorQuien('entregado-por'), clave = $('clave-entrega').value.trim();
         if (!quien) { err('Antes, elegí tu nombre arriba de todo.'); return; }
         if (!clave) { err('Falta la clave de equipo (arriba de todo).'); return; }
-        var cfg = { cats: ordenEdit.cats.slice(), verd: ordenEdit.hort.concat(['FRUTAS'], ordenEdit.frut) };
+        var cfg = { cats: ordenEdit.cats.slice(), verd: ordenEdit.hort.concat(['FRUTAS'], ordenEdit.frut), carn: ordenEdit.carn.slice() };
         $('orden-guardar').disabled = true; msg.textContent = '⏳ Guardando…';
         var fin = function () {
           try { localStorage.setItem(LS_ORDEN, JSON.stringify({ ts: Date.now(), cfg: cfg })); } catch (e) {}
@@ -1750,7 +1791,8 @@
             correlativo: parseInt(celda(r, 3), 10) || 0,
             estado: String(celda(r, 5)).trim(),
             aporte: parseFloat(celda(r, 7)) || 0,
-            total: parseFloat(celda(r, 10)) || 0
+            total: parseFloat(celda(r, 10)) || 0,
+            domicilio: /Entrega:\s*domicilio/i.test(String(celda(r, 18) || ''))   // (09/12) Pedidos!S
           });
         });
         pedidos.sort(function (a, b) { return a.correlativo - b.correlativo; });
@@ -2319,7 +2361,7 @@
           gviz('sheet=Equipo&range=A1:E100&headers=1').catch(function () { return null; }),
           gviz('sheet=Recepciones&range=A1:L50000&headers=1').catch(function () { return null; }),
           // Productos!U conservacion (Frío / Ambiente): qué va al puesto de frío
-          gviz('sheet=Productos&range=A1:U5000&headers=1').catch(function () { return null; }),
+          gviz('sheet=Productos&range=A1:X5000&headers=1').catch(function () { return null; }),
           // Ediciones: para saber cuál es la edición en curso
           gviz('sheet=Ediciones&range=A1:D1000&headers=1').catch(function () { return null; }),
           // Orden físico del galpón para armar (hoja Orden_Armado, opcional)
@@ -2352,6 +2394,19 @@
             res[10].table.rows.forEach(function (r) {
               var idP = String(celda(r, 0)).trim();
               if (idP) categoriaProd[idP] = String(celda(r, 8) || '').trim();
+            });
+            catalogoProductor = {};
+            res[10].table.rows.forEach(function (r) {
+              var idP = String(celda(r, 0)).trim(), idPr = String(celda(r, 1) || '').trim();
+              if (!idP || !idPr) return;
+              (catalogoProductor[idPr] = catalogoProductor[idPr] || []).push({ id: idP, nombre: String(celda(r, 2) || '').trim(), unidad: String(celda(r, 3) || '').trim() });
+            });
+            pesoProd = {};
+            res[10].table.rows.forEach(function (r) {
+              var idP = String(celda(r, 0)).trim(), v = String(celda(r, 23) === null || celda(r, 23) === undefined ? '' : celda(r, 23)).trim();
+              if (!idP || !v || /^no$/i.test(v)) return;
+              var n = parseFloat(v.replace(',', '.'));
+              if (/^s[ií]$/i.test(v)) pesoProd[idP] = 'kg'; else if (n > 0) pesoProd[idP] = n;
             });
           }
           // Productos!G precio y D unidad: respaldo para los sobrantes
@@ -3123,6 +3178,59 @@
         $('card-items').dataset.idProd = idProd;
         actualizarAvisoDup(idProd);
         actualizarProgreso();
+        renderNoPedido(idProd);
+      }
+
+      // ── (09/12) Llegó algo que nadie pidió ─────────────────────────
+      // Se registra en Recepciones con pedida 0: queda como sobrante para vender.
+      var noPedidos = {};   // id_productor -> [{id, cant}]
+      function renderNoPedido(idProd) {
+        var cont = $('no-pedido'), lista = noPedidos[idProd] || [];
+        var pedidos = {};
+        lineas.forEach(function (l) { if (l.id_productor === idProd) pedidos[l.id_producto] = true; });
+        var opciones = (catalogoProductor[idProd] || []).filter(function (p) { return !pedidos[p.id]; })
+          .sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
+        if (!opciones.length) { cont.innerHTML = ''; return; }
+        cont.innerHTML = lista.map(function (x, i) {
+          return '<div class="item no-pedido-fila">' +
+            '<select class="np-prod" data-i="' + i + '"><option value="">¿Qué llegó?</option>' + opciones.map(function (p) {
+              return '<option value="' + escH(p.id) + '"' + (p.id === x.id ? ' selected' : '') + '>' + escH(p.nombre) + '</option>';
+            }).join('') + '</select>' +
+            '<input type="text" inputmode="decimal" class="np-cant" data-i="' + i + '" value="' + escH(x.cant || '') + '" placeholder="cantidad">' +
+            '<span class="np-uni">' + escH(unidadDe(idProd, x.id)) + '</span>' +
+            '<button type="button" class="np-x" data-i="' + i + '" title="Quitar">✕</button></div>';
+        }).join('') +
+          '<button type="button" class="btn-no-pedido">＋ Llegó algo que nadie pidió</button>';
+      }
+      function unidadDe(idProd, id) {
+        var p = (catalogoProductor[idProd] || []).filter(function (x) { return x.id === id; })[0];
+        return p ? p.unidad : '';
+      }
+      $('no-pedido').addEventListener('click', function (e) {
+        var idProd = $('card-items').dataset.idProd;
+        var l = noPedidos[idProd] = noPedidos[idProd] || [];
+        if (e.target.closest('.btn-no-pedido')) { l.push({ id: '', cant: '' }); renderNoPedido(idProd); }
+        var x = e.target.closest('.np-x');
+        if (x) { l.splice(+x.dataset.i, 1); renderNoPedido(idProd); }
+      });
+      $('no-pedido').addEventListener('change', function (e) {
+        var idProd = $('card-items').dataset.idProd, l = noPedidos[idProd] || [], t = e.target;
+        if (!t.dataset || t.dataset.i === undefined) return;
+        if (t.classList.contains('np-prod')) { l[+t.dataset.i].id = t.value; renderNoPedido(idProd); }
+        if (t.classList.contains('np-cant')) l[+t.dataset.i].cant = t.value;
+      });
+      function itemsNoPedidos(idProd) {
+        return (noPedidos[idProd] || []).filter(function (x) { return x.id && aNumero(x.cant) > 0; }).map(function (x) {
+          var p = (catalogoProductor[idProd] || []).filter(function (q) { return q.id === x.id; })[0] || { nombre: x.id, unidad: '' };
+          var c = Math.round(aNumero(x.cant) * 1000) / 1000;
+          return {
+            id_recepcion: 'REC' + idEdicion + '-' + idProd + '-' + x.id,
+            id_producto: x.id, producto: p.nombre,
+            cantidad_pedida: numPlanilla(0), cantidad_recibida: numPlanilla(c), diferencia: numPlanilla(c),
+            calidad: 'OK',
+            observaciones: 'Llegó sin pedido · Sobrante: +' + String(c).replace('.', ',') + ' ' + p.unidad
+          };
+        });
       }
 
       // Estado visual de un renglón: verde si llegó completo y sin
@@ -3297,7 +3405,7 @@
             // (13/11) en la recepción no se pesa: solo se muestra lo pedido
             c.innerHTML = '<span class="n">' + escH(nombreProducto(it.id_producto)) + ' — pidió ' +
               escH(carne ? numeroAmable(pedidoKg(it)) + ' kg' : textoItem(it).replace(/^.*?—\s*/, '')) + '</span>' +
-              (ya && pesado(it) ? '<span class="muted" style="font-size:.85rem;">⚖ pesó ' + escH(numeroAmable(it.efectiva)) + ' kg</span>' : '');
+              (ya && pesado(it) ? '<span class="muted" style="font-size:.85rem;">⚖ pesó ' + escH(numeroAmable(kgActual(it))) + ' kg</span>' : '');
             d.appendChild(c);
           });
           caja.appendChild(d);
@@ -3521,6 +3629,7 @@
         propias.forEach(function (l, i) {
           items.push(itemDeLinea(l, divs[i], idProd));
         });
+        items = items.concat(itemsNoPedidos(idProd));
 
         var payload = {
           id_edicion: idEdicion,
@@ -3548,6 +3657,7 @@
           if (extraCarnes) { enviarBolsas(extraCarnes); extraCarnes = null; }
           $('ok-box').style.display = 'block';
           registrados[idProd] = true;
+          delete noPedidos[idProd];
           try { renderBolsas(idProd); } catch (e) {}
           recibidosVivo[idProd] = valorQuien('recibido-por');
           borrarBorrador(idProd);
@@ -3823,9 +3933,10 @@
                                   : 'Enteros: ' + numeroAmable(r.unidades) + ' ' + uni;
             } else {
               texto = etiquetaFraccion(p.fraccion, uni);
-              cant = '× ' + numeroAmable(r.ahora);
+              cant = numeroAmable(r.ahora) + ' ×';
             }
-            b.innerHTML = '<span class="t"></span>' + (cant ? '<span class="x"></span>' : '');
+            // (09/12) una fila por tamaño: "5 × ½ kg" y un cuadro para confirmar
+            b.innerHTML = (cant ? '<span class="x"></span>' : '') + '<span class="t"></span><span class="ok" aria-hidden="true"></span>';
             b.querySelector('.t').textContent = texto;
             if (cant) b.querySelector('.x').textContent = cant;
             if (r.preparado) {
@@ -3959,7 +4070,7 @@
           ? ' — recortado en armado, no va' : /Quitado por el Nodo/.test(it.obs || '') ? ' — quitado del pedido, no va' : ' — faltante, no va');
         var cant;
         if (esCarne(it)) {
-          cant = numeroAmable(it.efectiva) + ' kg';   // las carnes van por peso: "1,5 kg", no "3 × 1/2 kg"
+          cant = numeroAmable(kgActual(it)) + ' kg';   // las carnes van por peso: "1,5 kg", no "3 × 1/2 kg"
         } else if (it.fraccion) {
           cant = it.cantidad + ' × ' + it.fraccion + (info.unidad ? ' ' + info.unidad : '');
         } else {
@@ -4190,6 +4301,7 @@
           if (vistaEntrega === 'frio') return frioPendiente(p);
           if (vistaEntrega === 'cajon') return cajonPendiente(p);
           if (vistaEntrega === 'noentregados') { var e0 = estadoDe(p); return e0 !== 'Entregado' && !estadoCerrado(e0); }
+          if (vistaEntrega === 'domicilio') return !!p.domicilio;
           return true;
         });
         renderResumenFrio(visibles);
@@ -4198,6 +4310,7 @@
           cont.innerHTML = '<p class="muted">' + (fProd ? 'Ningún pedido de ' + escH(productores[fProd] || fProd) + ' en esta vista.'
             : vistaEntrega === 'frio' ? '❄ Todos los refrigerados ya se entregaron.'
             : vistaEntrega === 'noentregados' ? '✓ Todos los pedidos ya se entregaron.'
+            : vistaEntrega === 'domicilio' ? 'No hay pedidos con envío a domicilio.'
             : '📦 Todos los cajones ya se entregaron.') + '</p>';
           actualizarTablero();
           return;
@@ -4919,10 +5032,18 @@
       // observación empieza con "Peso real": así se le paga al productor
       // lo que pesó y el consumidor recibe el total final en el aviso.
       var TOLERANCIA_CARNE = 0.15;
+      // (08/12) También cuenta lo marcado en Curaduría como "se cobra por peso"
+      // (Productos!X): quesos por kg o pollo entero por unidad (≈ kg c/u).
+      function kgUnidad(it) { var v = pesoProd[it.id_producto]; return typeof v === 'number' ? v : 0; }
       function esCarne(it) {
-        return normCat(categoriaProd[it.id_producto]) === 'carnes' && recortePorPeso({ id_producto: it.id_producto, efectiva: 1 });
+        if (kgUnidad(it) > 0) return true;
+        var porPeso = normCat(categoriaProd[it.id_producto]) === 'carnes' || pesoProd[it.id_producto] === 'kg';
+        return porPeso && recortePorPeso({ id_producto: it.id_producto, efectiva: 1 });
       }
-      function facItem(it) { return it.fraccion ? (factorFraccion(it.fraccion) || 1) : 1; }
+      // por unidad: cuántos kg es una unidad; por kg: la fracción elegida
+      function facItem(it) { var k = kgUnidad(it); if (k) return k; return it.fraccion ? (factorFraccion(it.fraccion) || 1) : 1; }
+      // kg que hay hoy en el ítem (la efectiva de un producto por unidad está en unidades)
+      function kgActual(it) { var k = kgUnidad(it); return k ? Math.round(it.efectiva * k * 1000) / 1000 : it.efectiva; }
       // lo que pidió la persona, en kg (antes de pesar)
       function pedidoKg(it) {
         var o = it.original > 0 ? it.original : it.cantidad;
@@ -4934,8 +5055,10 @@
       }
       // un renglón del envío a D3 para dejar un ítem en "kg" kilos (0 = no llegó)
       function itemD3Peso(it, kg, obs) {
-        var fac = facItem(it), ef = Math.round(kg * 1000) / 1000;
-        var cant = it.fraccion ? Math.round(ef / fac * 10000) / 10000 : ef;
+        var fac = facItem(it), ku = kgUnidad(it);
+        // por unidad: la cantidad pasa a ser kg / kg-por-unidad (1 pollo de 3,2 kg con ≈ 3 kg c/u = 1,0667)
+        var ef = ku ? Math.round(kg / ku * 10000) / 10000 : Math.round(kg * 1000) / 1000;
+        var cant = ku ? ef : (it.fraccion ? Math.round(ef / fac * 10000) / 10000 : ef);
         return {
           id_item: it.id_item, id_pedido: it.id_pedido, id_producto: it.id_producto, producto: nombreProducto(it.id_producto),
           recorte_efectiva: Math.round((it.efectiva - ef) * 10000) / 10000,
@@ -5016,7 +5139,7 @@
         d.innerHTML =
           '<div><strong>⚖ Peso real</strong> · ' + escH(infoProducto(it.id_producto).nombre) + ' · pidió ' + escH(numeroAmable(pedidoKg(it))) + ' kg</div>' +
           '<div class="fila"><label>Pesó: <input type="text" class="rc-va" inputmode="decimal" autocomplete="off" value="' +
-            escH(numeroAmable(it.efectiva > 0 ? it.efectiva : pedidoKg(it))) + '" style="width:90px;"> kg</label>' +
+            escH(numeroAmable(it.efectiva > 0 ? kgActual(it) : pedidoKg(it))) + '" style="width:90px;"> kg</label>' +
             '<div class="muted" style="font-size:.8rem;">El peso de la etiqueta, en kg (1230 g = 1,23). Se cobra lo que pesó. 0 = no llegó.</div></div>' +
           '<select class="rc-motivo" style="display:none;"><option value="peso" selected>Peso real</option></select>' +
           '<div class="acciones"><button type="button" class="rc-aplicar">Guardar peso</button>' +
@@ -5928,6 +6051,6 @@
   .globo-aviso::after { content: ""; position: absolute; right: 24px; bottom: -7px; width: 11px; height: 11px; background: #F8E9C4; border-right: 1.5px solid var(--c-mostaza, #C49543); border-bottom: 1.5px solid var(--c-mostaza, #C49543); transform: rotate(45deg); border-bottom-right-radius: 2px; }
 </style>
 <p style="text-align:right;margin:34px 16px 22px;max-width:720px;margin-left:auto;margin-right:auto;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Galp%C3%B3n" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 01/12 · ítems quitados desde el panel</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 09/12 · pesables, lo no pedido, fracciones, domicilio y orden de carnes</p>
 </body>
 </html>
