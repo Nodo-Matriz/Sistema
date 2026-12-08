@@ -222,6 +222,13 @@
     .btn-editar:hover { border-color: var(--c-oliva); color: var(--c-musgo); background: rgba(110, 142, 85, 0.10); }
 
     .nota-final { font-size: 0.85rem; color: var(--c-tierra); font-style: italic; line-height: 1.5; margin-top: var(--s-5); max-width: 820px; }
+    /* (08/12) cambios de nombre */
+    .seccion.nombres { border-left: 4px solid #C49543; }
+    .tabla-nombres { width: 100%; border-collapse: collapse; }
+    .tabla-nombres td { padding: 8px 6px; border-bottom: 1px solid rgba(74,107,58,.15); vertical-align: middle; }
+    .tabla-nombres s { color: #8a8a7a; }
+    .acc-nombre { text-align: right; white-space: nowrap; }
+    .acc-nombre .btn { margin-left: 6px; }
   </style>
 </head>
 <body>
@@ -265,6 +272,7 @@
         title="Vuelve a leer el catálogo desde la planilla (no borra lo que estás editando)">↻<span class="txt-largo"> Recargar</span></button>
     </div>
 
+    <div id="nombres"></div>
     <div id="curaduria"></div>
     <div id="catalogo"></div>
 
@@ -460,7 +468,10 @@
 
         aux
           .then(function () {
-            return gviz('sheet=Productos&range=A1:U5000&headers=1&_=' + Date.now());
+            // (08/12) propuestas de nombre de los productores (Config_App)
+            return gviz('sheet=Config_App&range=A1:B50000&headers=1&_=' + Date.now())
+              .then(leerPropuestas, function () {})
+              .then(function () { return gviz('sheet=Productos&range=A1:X5000&headers=1&_=' + Date.now()); });
           })
           .then(function (res) {
             if (miCarga !== cargaN) return;   // llegó una lectura más nueva
@@ -500,6 +511,7 @@
                 productor: String(celda(r, 16)).trim() || nombresProductor[String(celda(r, 1)).trim()] || '',
                 quien_fracciona: String(celda(r, 18) || '').trim(),
                 conservacion: tipoConservacion(celda(r, 20)),
+                peso: valorPeso(celda(r, 23)),
                 confirmado: String(celda(r, 19) || '').trim() === 'Sí'
               };
               nuevos[id] = p;
@@ -636,13 +648,30 @@
       // Cada render combina las tres cosas, así una relectura nunca borra
       // lo tocado ni muestra un valor viejo de algo recién guardado.
       var CAMPOS = ['disponible', 'nombre', 'precio', 'unidad', 'origen', 'categoria',
-        'fraccionable', 'fracciones', 'quien', 'oferta', 'stock', 'descripcion', 'conservacion'];
+        'fraccionable', 'fracciones', 'quien', 'oferta', 'stock', 'descripcion', 'conservacion', 'peso'];
       var NOMBRE_CAMPO = {
         disponible: 'disponible', nombre: 'nombre', precio: 'precio', unidad: 'unidad',
         origen: 'origen', categoria: 'categoría', fraccionable: 'fraccionable',
         fracciones: 'fracciones', quien: 'quién fracciona', oferta: 'oferta',
-        stock: 'stock', descripcion: 'descripción', conservacion: 'conservación'
+        stock: 'stock', descripcion: 'descripción', conservacion: 'conservación', peso: 'se cobra por peso'
       };
+      // (08/12) Productos!X "se cobra por peso": vacío = no · "Sí" = se vende por kg y
+      // se cobra lo que pesa · un número = se pide por unidad (≈ ese peso en kg) y se
+      // cobra lo que pesa (pollo entero). El galpón carga el peso con ⚖.
+      function valorPeso(x) {
+        var t = String(x === null || x === undefined ? '' : x).trim();
+        if (!t || /^no$/i.test(t)) return '';
+        if (/^s[ií]$/i.test(t)) return 'Sí';
+        var n = parseFloat(t.replace(',', '.'));
+        return n > 0 ? String(n) : '';
+      }
+      function opcionesPeso(id) {
+        var o = [['', '—'], ['Sí', '⚖ por kg']];
+        ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '5'].forEach(function (k) {
+          o.push([k, '⚖ unidad ≈ ' + k.replace('.5', ' ½').replace(/^0 /, '') + ' kg']);
+        });
+        return o;
+      }
       // (24/11) Conservación (Productos!U): Ambiente / Refrigerado / Congelado.
       // El galpón manda al puesto de frío lo refrigerado y lo congelado.
       // "Frío" es el valor que se usaba antes: equivale a Refrigerado.
@@ -756,6 +785,7 @@
           case 'stock': return p.stock;
           case 'descripcion': return p.descripcion;
           case 'conservacion': return p.conservacion;
+          case 'peso': return p.peso || '';
         }
         return '';
       }
@@ -828,7 +858,7 @@
         ['c-precio', 'Precio $'], ['c-unidad', 'Unidad'], ['c-origen', 'Origen'],
         ['c-categoria', 'Categoría'], ['c-frac', 'Fracc.'], ['c-fracciones', 'Fracciones'],
         ['c-quien', 'Quién fracc.'], ['c-oferta', 'Oferta'], ['c-stock', 'Stock'],
-        ['c-desc', 'Descripción'], ['c-cons', 'Conserv.'], ['c-estado', '']
+        ['c-desc', 'Descripción'], ['c-cons', 'Conserv.'], ['c-peso', '⚖ Peso'], ['c-estado', '']
       ];
 
       function inicioTabla() {
@@ -902,6 +932,7 @@
         h += td('c-stock', 'Stock', inputCampo(id, 'stock', true, ' placeholder="—"'));
         h += td('c-desc', 'Descripción', inputCampo(id, 'descripcion', false, ' placeholder="opcional" title="' + escapeHtml(valor(id, 'descripcion')) + '"'));
         h += td('c-cons', 'Conserv.', selectCampo(id, 'conservacion', [['Ambiente', 'Ambiente'], ['Refrigerado', '❄ Refrig.'], ['Congelado', '🧊 Cong.']], false));
+        h += td('c-peso', '⚖ Peso', selectCampo(id, 'peso', opcionesPeso(id), false));
         h += td('c-estado', '', estadoFila(id));
         h += '</tr>';
         h += '<tr class="sub" id="aviso-' + escapeHtml(id) + '"' + (aviso ? '' : ' hidden') +
@@ -1019,6 +1050,59 @@
       }
 
       // ── Render completo ─────────────────────────────────────────
+      // ── (08/12) Cambios de nombre propuestos por productores ─────
+      var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbzrsXFVNqXZ8y8snFU8Sleu763aAVAXJz9sXjciEZ5MT3vlfnfGpKbKPR3YaM1eP4OE/exec';
+      var propuestas = {};      // id_producto → { n, a, p } última propuesta sin resolver
+      var resueltasAqui = {};   // id → true (aprobada o rechazada en esta sesión)
+      function postScript(cuerpo) {
+        return fetch(URL_SCRIPT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(cuerpo) }).catch(function () {});
+      }
+      function leerPropuestas(res) {
+        var prop = {};
+        (res && res.table ? res.table.rows : []).forEach(function (r) {
+          var k = String(celda(r, 0) || '').trim(), m = /^nombre_(prop|res)\|(P\d+)$/.exec(k);
+          if (!m) return;
+          var v = {}; try { v = JSON.parse(String(celda(r, 1) || '{}')); } catch (e) { return; }
+          if (m[1] === 'prop') prop[m[2]] = v;
+          else if (prop[m[2]] && (!v.n || v.n === prop[m[2]].n)) delete prop[m[2]];
+        });
+        propuestas = prop;
+      }
+      function pendientesNombre() {
+        return Object.keys(propuestas).filter(function (id) {
+          return datos[id] && !resueltasAqui[id] && datos[id].nombre !== propuestas[id].n;
+        });
+      }
+      function pintarNombres() {
+        var ids = pendientesNombre(), cont = $('nombres');
+        if (!ids.length) { cont.innerHTML = ''; return; }
+        cont.innerHTML = '<section class="seccion nombres"><h2>✏️ Cambios de nombre <span class="badge-curaduria">' + ids.length + '</span></h2>' +
+          '<table class="tabla-nombres"><tbody>' + ids.map(function (id) {
+            var pr = propuestas[id], p = datos[id];
+            return '<tr><td><s>' + escapeHtml(p.nombre) + '</s><br><strong>' + escapeHtml(pr.n) + '</strong>' +
+              '<br><small>' + escapeHtml(p.productor || p.id_productor) + '</small></td>' +
+              '<td class="acc-nombre"><button type="button" class="btn btn--primary btn--small" data-nombre-ok="' + escapeHtml(id) + '">✓ Aprobar</button>' +
+              '<button type="button" class="btn btn--ghost btn--small" data-nombre-no="' + escapeHtml(id) + '">✕ Rechazar</button></td></tr>';
+          }).join('') + '</tbody></table></section>';
+      }
+      document.addEventListener('click', function (ev) {
+        var ok = ev.target.closest && ev.target.closest('[data-nombre-ok]'), no = ev.target.closest && ev.target.closest('[data-nombre-no]');
+        if (!ok && !no) return;
+        var id = (ok || no).getAttribute(ok ? 'data-nombre-ok' : 'data-nombre-no'), pr = propuestas[id];
+        var clave = $('clave').value.trim();
+        if (!clave) { $('clave').classList.add('is-invalid'); mensajeBarra('⚠️ Falta la clave de equipo (acá a la izquierda).', true); $('clave').focus(); return; }
+        postScript({ tipo: 'config', clave: clave, clave_config: 'nombre_res|' + id, valor: JSON.stringify({ r: ok ? 'ok' : 'no', n: pr.n }), quien: 'Curaduría' });
+        resueltasAqui[id] = true;
+        if (ok) {
+          // el nombre nuevo queda como cambio sin guardar en la fila del producto
+          borradores[id] = borradores[id] || {};
+          borradores[id].nombre = pr.n;
+          render();
+          mensajeBarra('Nombre aprobado. Tocá «Guardar cambios» para publicarlo.', false);
+        } else pintarNombres();
+      });
+
       function render() {
         if (!secciones) return;
         var s = secciones;
@@ -1043,6 +1127,7 @@
           h += '</tbody></table></section>';
         }
         $('curaduria').innerHTML = h;
+        pintarNombres();
 
         // 2) Publicados (van al formulario), por categoría
         var porCat = {};
@@ -1433,6 +1518,11 @@
       function enviarCola(cola) {
         enviando = true;
         actualizarBarra();
+        // (08/12) "se cobra por peso" (Productos!X) lo escribe el script de la planilla
+        var cambiosPeso = cola.filter(function (id) {
+          return String(envios[id].valores.peso) !== String(valorPlanilla(datos[id], 'peso'));
+        }).map(function (id) { return { id: id, peso: envios[id].valores.peso }; });
+        if (cambiosPeso.length) postScript({ tipo: 'producto', clave: clave, cambios: cambiosPeso });
         var i = 0;
         function siguiente() {
           if (i >= cola.length) {
@@ -1471,6 +1561,7 @@
       // El webhook no responde nada útil (mode no-cors): la única forma de
       // saber que Make escribió es volver a leer la planilla y comparar.
       function igual(campo, enviado, planilla) {
+        if (campo === 'peso') return String(enviado || '') === String(planilla || '');
         if (enviado === '' || enviado === null || enviado === undefined) return true;   // vacío: no verificable
         if (campo === 'precio') return Math.round(parseFloat(enviado)) === Math.round(parseFloat(planilla));
         if (campo === 'stock') {
@@ -1574,6 +1665,6 @@
   @media print { .globo-aviso-p { display: none !important; } }
 </style>
 <p class="globo-aviso-p" style="text-align:right;margin:34px auto 22px;max-width:720px;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Revisi%C3%B3n%20del%20cat%C3%A1logo" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 27/11 · acepta la fracción 1 ½</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 08/12 · cambios de nombre y se cobra por peso</p>
 </body>
 </html>

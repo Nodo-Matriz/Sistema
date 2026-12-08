@@ -89,6 +89,13 @@
     .lbl-stock { display:block; font-size:0.78rem; color:#6f6a5c; margin-top:6px; }
     .lbl-stock input { display:block; margin-top:2px; }
     .det-desc { margin-top:6px; font-size:0.85rem; }
+    /* (08/12) corregir el nombre y "sin stock" */
+    .det-nombre { margin-top:4px; font-size:0.85rem; }
+    .det-nombre summary { cursor:pointer; color:#5b7a3a; }
+    .det-nombre input { width:100%; box-sizing:border-box; min-width:160px; margin-top:4px; }
+    .nombre-propuesto { display:block; font-size:0.82rem; color:#8B5A40; margin-top:2px; }
+    .sin-stock { display:block; font-size:0.82rem; color:#A6402B; font-weight:600; margin-top:4px; }
+    .sin-stock[hidden], .nombre-propuesto[hidden] { display:none; }
     .det-desc summary { cursor:pointer; color:#5b7a3a; }
     /* Descripción actual a la vista (17/10): 2 líneas, se oculta al abrir el editor */
     .desc-actual {
@@ -437,7 +444,7 @@
 
   </main>
 
-  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 26/11 · nombres en Tipo Título</p>
+  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 08/12 · sin stock y corregir nombre</p>
 
   <script src="../assets/form-logic.js"></script>
   <script>
@@ -731,6 +738,10 @@
             '<span class="sub-producto">por ' + escH(unidad) +
               (ultimaAct ? ' · act. ' + escH(String(ultimaAct).slice(0, 10)) : '') +
             '</span>' +
+            '<span class="nombre-propuesto" hidden></span>' +
+            '<details class="det-nombre"><summary>✎ Corregir nombre</summary>' +
+              '<input class="celda-editable" type="text" data-campo="nombre_nuevo" maxlength="120" value="' + escH(nombre) + '">' +
+            '</details>' +
             (HAY_COL_DESCRIPCION ?
               // La descripción actual queda a la vista (2 líneas); el editor
               // viene precargado con el mismo texto.
@@ -752,7 +763,7 @@
               '<input class="celda-editable" type="number" inputmode="decimal" min="0" step="any" ' +
                 'value="' + escH(stockAct) + '" data-campo="stock" ' +
                 'placeholder="sin límite" title="Solo si tenés una cantidad limitada para esta edición. Vacío = sin límite.">' +
-              '</label>' : '') +
+              '</label><span class="sin-stock" hidden>Sin stock: no va</span>' : '') +
           '</td>' +
 
           '<td class="td-oferta">' +
@@ -766,6 +777,16 @@
       });
     }
 
+    function esCero(v) { var n = parseFloat(String(v || '').replace(',', '.')); return String(v || '').trim() !== '' && n === 0; }
+    function marcarSinStock(tr, si) { var m = tr.querySelector('.sin-stock'); if (m) m.hidden = !si; }
+    // nombre corregido por el productor (vacío si no cambió)
+    function nombrePropuesto(tr) {
+      var el = tr.querySelector('[data-campo="nombre_nuevo"]'), base = baseline[tr.dataset.id];
+      if (!el || !base || el.value.replace(/\s+/g, ' ').trim() === base.nombre) return '';   // no lo tocó
+      var n = tipoTitulo(el.value);
+      return n && n !== base.nombre && n.length >= 2 ? n : '';
+    }
+
     function onCambioInput(e) {
       var target = e.target;
       var tr = target.closest('tr[data-id]');
@@ -773,6 +794,23 @@
 
       if (target.dataset.campo === 'disponible') {
         tr.classList.toggle('is-quitado', !target.checked);
+        // volver a tildarlo con stock 0: se borra el 0 (vacío = sin límite)
+        var st0 = tr.querySelector('[data-campo="stock"]');
+        if (target.checked && st0 && esCero(st0.value)) { st0.value = ''; marcarSinStock(tr, false); }
+        delete tr.dataset.autoSin;
+      }
+      // (08/12) Stock 0 = "no tengo": el producto no va en esta edición.
+      // Antes un 0 llegaba a la planilla como vacío, que es "sin límite".
+      if (target.dataset.campo === 'stock') {
+        var cero = esCero(target.value), chk = tr.querySelector('[data-campo="disponible"]');
+        marcarSinStock(tr, cero);
+        if (cero && chk && chk.checked) { chk.checked = false; tr.dataset.autoSin = '1'; }
+        else if (!cero && chk && tr.dataset.autoSin) { chk.checked = true; delete tr.dataset.autoSin; }
+        if (chk) tr.classList.toggle('is-quitado', !chk.checked);
+      }
+      if (target.dataset.campo === 'nombre_nuevo') {
+        var nn = nombrePropuesto(tr), lp = tr.querySelector('.nombre-propuesto');
+        if (lp) { lp.hidden = !nn; lp.textContent = nn ? 'Nombre nuevo: ' + nn + ' (lo revisa el Nodo)' : ''; }
       }
       if (target.dataset.campo === 'descripcion') {
         var lineaDesc = tr.querySelector('.desc-actual');
@@ -813,6 +851,8 @@
         }
 
         var difs = [];
+        var nProp = nombrePropuesto(tr);
+        if (nProp) difs.push('nombre nuevo <strong>' + escH(nProp) + '</strong> (lo revisa el Nodo)');
 
         // Se suma a la edición (no estaba la vez pasada y ahora sí)
         if (!base.disponible) {
@@ -1001,8 +1041,8 @@
           nombre:         cols[COL.nombre],
           unidad:         cols[COL.unidad_venta],
           precio:         precioEntero(tr.querySelector('[data-campo="precio"]').value),
-          stock_estimado: (STOCK_ACTIVO && elStock) ? numPlanilla(elStock.value) : null,
-          disponible:     tr.querySelector('[data-campo="disponible"]').checked,
+          stock_estimado: (STOCK_ACTIVO && elStock && !esCero(elStock.value)) ? numPlanilla(elStock.value) : null,
+          disponible:     tr.querySelector('[data-campo="disponible"]').checked && !(elStock && esCero(elStock.value)),
           es_oferta:      tr.querySelector('[data-campo="es_oferta"]').checked,
           accion:         'actualizar',
         });
@@ -1020,9 +1060,9 @@
           nombre:         nombre,
           unidad:         tr.querySelector('[data-campo="unidad"]').value,
           precio:         precioEntero(tr.querySelector('[data-campo="precio"]').value),
-          stock_estimado: (STOCK_ACTIVO && elStockN) ? numPlanilla(elStockN.value) : null,
+          stock_estimado: (STOCK_ACTIVO && elStockN && !esCero(elStockN.value)) ? numPlanilla(elStockN.value) : null,
           descripcion:    (elDesc ? elDesc.value.trim() : '') || null,
-          disponible:     tr.querySelector('[data-campo="disponible"]').checked,
+          disponible:     tr.querySelector('[data-campo="disponible"]').checked && !(elStockN && esCero(elStockN.value)),
           es_oferta:      tr.querySelector('[data-campo="es_oferta"]').checked,
           accion:         'nuevo',
         });
@@ -1071,6 +1111,7 @@
     }
 
     function enviar() {
+      nombresPendientes = juntarNombres();
       var payload = buildPayload();
       if (!payload) return;
 
@@ -1098,6 +1139,7 @@
         mode: 'no-cors',  // evita error CORS; Make sí recibe el POST
       })
       .then(function () {
+        enviarNombres();
         document.getElementById('contenido-principal').innerHTML =
           '<div class="note note--success" style="margin-top: var(--s-7)">' +
           '<strong>¡Listo!</strong> Recibimos tu actualización de productos. ' +
@@ -1113,6 +1155,27 @@
         });
         alert('No pudimos enviar. Verificá tu conexión y probá de nuevo, o avisanos al Nodo.');
       });
+    }
+
+    // (08/12) Nombres corregidos: van al script de la planilla como propuesta;
+    // el equipo los aprueba en Curaduría ("Cambios de nombre").
+    var URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbzrsXFVNqXZ8y8snFU8Sleu763aAVAXJz9sXjciEZ5MT3vlfnfGpKbKPR3YaM1eP4OE/exec';
+    var nombresPendientes = null;
+    function juntarNombres() {
+      var cambios = [];
+      document.querySelectorAll('#tbody-stock tr[data-id]').forEach(function (tr) {
+        var n = nombrePropuesto(tr);
+        if (n) cambios.push({ id: tr.dataset.id, antes: baseline[tr.dataset.id].nombre, nuevo: n });
+      });
+      return cambios;
+    }
+    function enviarNombres() {
+      var cambios = nombresPendientes || [];
+      if (!cambios.length) return;
+      try {
+        fetch(URL_SCRIPT, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ tipo: 'nombre', id_productor: idProductor, cambios: cambios.slice(0, 50) }) });
+      } catch (e) {}
     }
 
     document.getElementById('btn-enviar-bottom').addEventListener('click', enviar);
