@@ -53,6 +53,7 @@
        1) nombre · productor  2) precio (mismo tamaño)  3) descripción · origen (chico) */
     .product__name { display: block; }
     .product__name .product__firma { font-weight: 400; color: var(--c-tierra, #7a6f58); }
+    .peso-tag { display:inline-block; font-size:0.78rem; font-weight:600; color:#8B5A40; margin-left:6px; white-space:nowrap; }
     .product__price {
       display: block;
       margin-top: 2px;
@@ -410,8 +411,8 @@
             <span id="total-final">$ 0</span>
           </div>
           <p class="muted" id="nota-carnes" style="display:none; font-size:0.86rem; margin:6px 0 0;">
-            🥩 Tu pedido tiene cortes de carne: se cobran por <strong>peso real</strong>. Este total es
-            aproximado; el total final te llega por correo cuando armamos tu pedido.
+            ⚖ Algunos productos se cobran por <strong>lo que pesan</strong>. Este total es
+            aproximado; el total final te llega por correo.
           </p>
         </div>
       </div>
@@ -1601,6 +1602,40 @@
         }).catch(function () {});
       })();
 
+      // ── (08/12) Se cobra por peso (Productos!X) ─────────────────────
+      // "Sí" = por kg; un número = se pide por unidad (≈ esos kg). En la tarjeta
+      // aparece "⚖ se cobra lo que pesa" y el total del pedido queda aproximado.
+      var pesoDe = {};
+      (function () {
+        if (!window.fetch) return;
+        var url = 'https://docs.google.com/spreadsheets/d/' + SS_STOCK + '/gviz/tq?tqx=out:json&sheet=Productos&headers=1&tq=' +
+          encodeURIComponent('select A, X') + '&_=' + Date.now();
+        fetch(url, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+          var m = t.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\)/);
+          if (!m) return;
+          var res = JSON.parse(m[1]);
+          if (!res.table || !res.table.rows || !res.table.cols) return;
+          if (!/peso/i.test(String((res.table.cols[1] || {}).label || ''))) return;
+          res.table.rows.forEach(function (r) {
+            var c = r.c || [];
+            var id = c[0] && c[0].v != null ? String(c[0].v).trim() : '';
+            var v = c[1] && c[1].v != null ? String(c[1].v).trim() : '';
+            if (!id || !v || /^no$/i.test(v)) return;
+            var n = parseFloat(v.replace(',', '.'));
+            pesoDe[id] = /^s[ií]$/i.test(v) ? 'kg' : (n > 0 ? n : '');
+            if (!pesoDe[id]) delete pesoDe[id];
+          });
+          Object.keys(pesoDe).forEach(function (id) {
+            var card = document.querySelector('.product[data-product-id="' + id + '"] .product__price');
+            if (!card || card.querySelector('.peso-tag')) return;
+            var k = pesoDe[id], txt = k === 'kg' ? '⚖ se cobra lo que pesa'
+              : '⚖ ≈ ' + String(k).replace('.', ',') + ' kg c/u · se cobra lo que pesa';
+            card.insertAdjacentHTML('beforeend', ' <span class="peso-tag">' + txt + '</span>');
+          });
+          try { actualizarResumen(); } catch (e) {}
+        }).catch(function () {});
+      })();
+
       // ── Nuevo ingreso (26/11) ───────────────────────────────────────
       // Un producto es "Nuevo ingreso" si no estuvo en ninguno de los
       // formularios de las ediciones anteriores (se miran NUEVO_EDICIONES
@@ -2024,7 +2059,7 @@
           cat.productos.forEach(function (p) {
             var s = stateProductos[p.id_producto];
             if (!s || s.cantidad <= 0) return;
-            if (esCatCarnes(cat)) hayCarnes = true;
+            if (esCatCarnes(cat) || (pesoDe && pesoDe[p.id_producto])) hayCarnes = true;
             // Si es fraccionable y eligió fracción, multiplicar por la fracción
             var multiplicador = 1;
             if (p.fraccionable && s.fraccion) {
@@ -3052,6 +3087,6 @@
 
     })();
   </script>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 27/11 · subcategorías que se repliegan</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 09/12 · se cobra lo que pesa</p>
 </body>
 </html>
