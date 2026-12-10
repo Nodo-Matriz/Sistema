@@ -186,7 +186,23 @@
       font-style: italic;
       margin: var(--s-3) 0 0;
     }
-  </style>
+      /* ── (10/12) Alta y edición de productores ── */
+    .pa-fondo { position: fixed; inset: 0; background: rgba(44,36,24,.45); z-index: 1000; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 16px; }
+    .pa-fondo[hidden] { display: none; }
+    .pa-caja { position: relative; background: #FDFBF5; border-radius: 18px; padding: 20px 18px 16px; width: 100%; max-width: 440px; margin: auto 0; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    #pa-cuerpo { display: grid; gap: 10px; }
+    .pa-caja h3 { margin: 0 34px 2px 0; }
+    .pa-x { position: absolute; top: 10px; right: 10px; border: 0; background: none; font-size: 1.3rem; cursor: pointer; color: var(--c-musgo); padding: 6px 10px; }
+    .pa-fila { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 0; }
+    .pa-campo { display: grid; gap: 3px; }
+    .pa-campo span { font-size: .85rem; font-weight: 700; color: var(--c-musgo); }
+    .pa-campo input, .pa-campo select { font: inherit; font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #A8B894; background: #fff; width: 100%; box-sizing: border-box; }
+    .pa-campo .pa-mal { border-color: #A6402B; background: #fbefec; }
+    .pa-msj { margin: 0; font-weight: 600; } .pa-msj:empty { display: none; }
+    .pa-msj.error { color: #A6402B; }
+    .pa-dup:empty { display: none; }
+    button.btn-mini { cursor: pointer; line-height: inherit; }
+</style>
 </head>
 <body>
   <main class="wrap">
@@ -225,6 +241,9 @@
       <a href="vista-previa.html" class="btn btn--ghost btn--small btn-refrescar">
         👁 Ver / editar la carga en vivo
       </a>
+      <button type="button" class="btn btn--primary btn--small btn-refrescar" id="btn-nuevo-prod">
+        ＋ Agregar productor o proveedor
+      </button>
 
       <div class="tablero">
         <div class="barra-linea">
@@ -534,6 +553,13 @@
           abrir.textContent = 'Cargar productos';
           acciones.appendChild(abrir);
 
+          var datosBtn = document.createElement('button');
+          datosBtn.type = 'button';
+          datosBtn.className = 'btn-mini';
+          datosBtn.setAttribute('data-datos', p.id);
+          datosBtn.textContent = '✏️ Datos';
+          acciones.appendChild(datosBtn);
+
           if (p.telefono && !esAlDia) {
             var wa = document.createElement('a');
             wa.className = 'btn-mini';
@@ -581,6 +607,7 @@
       // pulso de fondo cada 30 segundos (leer la planilla es gratis)
       setInterval(refrescar, 30000);
 
+      window.nmRecargarProductores = cargar;
       cargar();
       ultimoRefresco = Date.now();
 
@@ -644,7 +671,152 @@
   .globo-aviso::after { content: ""; position: absolute; right: 24px; bottom: -7px; width: 11px; height: 11px; background: #F8E9C4; border-right: 1.5px solid var(--c-mostaza, #C49543); border-bottom: 1.5px solid var(--c-mostaza, #C49543); transform: rotate(45deg); border-bottom-right-radius: 2px; }
   @media print { .globo-aviso-p { display: none !important; } }
 </style>
+  <script>
+    // ── (10/12) Alta y edición de productores / proveedores ──
+    // Guarda por el script de la app con la clave de equipo (hoja Productores A–G y P).
+    (function () {
+      var URL_APP = 'https://script.google.com/macros/s/AKfycbzrsXFVNqXZ8y8snFU8Sleu763aAVAXJz9sXjciEZ5MT3vlfnfGpKbKPR3YaM1eP4OE/exec';
+      var PAGOS = ['transferencia', 'efectivo', 'intercambio', 'transferencia/intercambio', 'efectivo/intercambio', 'Mixto'];
+      var CAMPOS = [
+        ['nombre', 'Nombre del emprendimiento', 'text', true],
+        ['contacto', 'Persona de contacto', 'text', true],
+        ['tel', 'WhatsApp', 'tel', true],
+        ['localidad', 'Localidad', 'text', true],
+        ['email', 'Email', 'email', false],
+        ['alias', 'Alias o CBU', 'text', false],
+        ['pago', 'Forma de pago', 'select', false]
+      ];
+      function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+      function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+      function clave() { try { return sessionStorage.getItem('nm_clave') || ''; } catch (e) { return ''; } }
+      function post(o) {
+        o.clave = clave();
+        return fetch(URL_APP, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(o) })
+          .then(function (r) { return r.json(); });
+      }
+
+      var fondo = document.createElement('div');
+      fondo.className = 'pa-fondo'; fondo.hidden = true;
+      fondo.innerHTML = '<div class="pa-caja" role="dialog" aria-modal="true"><button type="button" class="pa-x" aria-label="Cerrar">✕</button><div id="pa-cuerpo"></div></div>';
+      document.body.appendChild(fondo);
+      var cuerpo = fondo.querySelector('#pa-cuerpo'), LISTA = null, pendiente = null;
+      function cerrar() { fondo.hidden = true; document.body.style.overflow = ''; }
+      fondo.querySelector('.pa-x').onclick = cerrar;
+      fondo.addEventListener('click', function (e) { if (e.target === fondo) cerrar(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !fondo.hidden) cerrar(); });
+
+      // abrir(null) = alta · abrir('PROD012') = editar ese
+      function abrir(id) {
+        pendiente = id; fondo.hidden = false; document.body.style.overflow = 'hidden';
+        if (LISTA) seguir(); else cargar();
+      }
+      function seguir() {
+        if (!pendiente) { ficha(null); return; }
+        var p = LISTA.filter(function (x) { return x.id === pendiente; })[0];
+        if (p) ficha(p); else cuerpo.innerHTML = '<p class="pa-msj error">No encontré ese productor.</p>';
+      }
+      function pedirClave(msj) {
+        cuerpo.innerHTML = '<h3>Clave de equipo</h3>' + (msj ? '<p class="pa-msj error">' + esc(msj) + '</p>' : '') +
+          '<label class="pa-campo"><input type="password" id="pa-clave" autocomplete="current-password"></label>' +
+          '<p class="pa-fila"><button type="button" class="btn btn--primary btn--small" id="pa-entrar">Entrar</button></p>';
+        var i = cuerpo.querySelector('#pa-clave'); i.focus();
+        function ir() { if (!i.value.trim()) return; try { sessionStorage.setItem('nm_clave', i.value.trim()); } catch (e) {} cargar(); }
+        cuerpo.querySelector('#pa-entrar').onclick = ir;
+        i.onkeydown = function (e) { if (e.key === 'Enter') ir(); };
+      }
+      function cargar() {
+        if (!clave()) { pedirClave(); return; }
+        cuerpo.innerHTML = '<p class="muted">⏳ Cargando…</p>';
+        post({ tipo: 'productores' }).then(function (r) {
+          if (!r || !r.ok) {
+            if (r && r.error === 'clave') { try { sessionStorage.removeItem('nm_clave'); } catch (e) {} pedirClave('Clave incorrecta.'); }
+            else cuerpo.innerHTML = '<p class="pa-msj error">No se pudo leer. Probá de nuevo.</p>';
+            return;
+          }
+          LISTA = r.lista; seguir();
+        }).catch(function () { cuerpo.innerHTML = '<p class="pa-msj error">Sin conexión. Probá de nuevo.</p>'; });
+      }
+      function ficha(p) {
+        var alta = !p; p = p || {};
+        var h = '<h3>' + (alta ? 'Nuevo productor o proveedor' : esc(p.nombre)) + '</h3>';
+        CAMPOS.forEach(function (c) {
+          var v = p[c[0]] || '';
+          h += '<label class="pa-campo"><span>' + c[1] + (c[3] ? ' *' : '') + '</span>';
+          if (c[2] === 'select') {
+            var ops = PAGOS.slice(); if (v && ops.indexOf(v) === -1) ops.unshift(v);
+            h += '<select data-c="' + c[0] + '"><option value="">—</option>' + ops.map(function (o) {
+              return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+          } else {
+            h += '<input data-c="' + c[0] + '" type="' + c[2] + '" value="' + esc(v) + '"' +
+              (c[0] === 'tel' ? ' inputmode="numeric" placeholder="351 1234567"' : '') + '>';
+          }
+          h += '</label>';
+        });
+        h += '<div class="pa-dup"></div><p class="pa-msj"></p><p class="pa-fila">' +
+          '<button type="button" class="btn btn--primary btn--small" id="pa-guardar">Guardar</button>' +
+          '<button type="button" class="btn btn--ghost btn--small" id="pa-volver">Cancelar</button></p>';
+        cuerpo.innerHTML = h;
+        if (alta) cuerpo.querySelector('[data-c=nombre]').focus();
+        var msj = cuerpo.querySelector('.pa-msj'), dup = cuerpo.querySelector('.pa-dup'), forzar = false;
+        cuerpo.querySelector('#pa-volver').onclick = cerrar;
+        cuerpo.querySelector('#pa-guardar').onclick = function () {
+          var datos = {}, falta = '';
+          msj.className = 'pa-msj'; msj.textContent = ''; dup.innerHTML = '';
+          Array.prototype.forEach.call(cuerpo.querySelectorAll('[data-c]'), function (el) {
+            el.classList.remove('pa-mal');
+            var c = el.getAttribute('data-c'), v = el.value.replace(/\s+/g, ' ').trim();
+            var def = CAMPOS.filter(function (x) { return x[0] === c; })[0];
+            if (def[3] && !v && !falta) { falta = def[1]; el.classList.add('pa-mal'); }
+            if (!alta && v === String(p[c] || '')) return;
+            datos[c] = v;
+          });
+          if (falta) { msj.className = 'pa-msj error'; msj.textContent = 'Falta: ' + falta + '.'; return; }
+          if (!Object.keys(datos).length) { cerrar(); return; }
+          if (alta && !forzar) {
+            var n = norm(datos.nombre), igual = LISTA.filter(function (x) { var m = norm(x.nombre); return m && (m === n || m.indexOf(n) !== -1 || n.indexOf(m) !== -1); })[0];
+            if (igual) {
+              dup.innerHTML = '<p class="pa-msj error">⚠ Ya existe <strong>' + esc(igual.nombre) + '</strong>.</p>' +
+                '<p class="pa-fila"><button type="button" class="btn btn--ghost btn--small" id="pa-ver">Ver ese</button>' +
+                '<button type="button" class="btn btn--ghost btn--small" id="pa-igual">Es otro, cargar igual</button></p>';
+              dup.querySelector('#pa-ver').onclick = function () { ficha(igual); };
+              dup.querySelector('#pa-igual').onclick = function () { forzar = true; cuerpo.querySelector('#pa-guardar').click(); };
+              return;
+            }
+          }
+          var bts = cuerpo.querySelectorAll('button, input, select');
+          Array.prototype.forEach.call(bts, function (x) { x.disabled = true; });
+          msj.textContent = '⏳ Guardando…';
+          post({ tipo: 'productor', accion: alta ? 'alta' : 'editar', id: p.id, datos: datos }).then(function (r) {
+            if (r && r.ok) {
+              var nuevo = Object.assign({}, p, datos, { id: r.id });
+              if (alta) LISTA.push(nuevo); else LISTA[LISTA.indexOf(p)] = nuevo;
+              cuerpo.innerHTML = '<h3>✓ Guardado</h3><p><strong>' + esc(nuevo.nombre) + '</strong>' + (alta ? ' ya está en la lista.' : '') + '</p>' +
+                '<p class="pa-fila"><button type="button" class="btn btn--primary btn--small" id="pa-listo">Listo</button></p>';
+              cuerpo.querySelector('#pa-listo').onclick = cerrar;
+              if (window.nmRecargarProductores) window.nmRecargarProductores();
+              return;
+            }
+            Array.prototype.forEach.call(bts, function (x) { x.disabled = false; });
+            var e = r && r.error;
+            msj.className = 'pa-msj error';
+            msj.textContent = e === 'tel' ? 'El WhatsApp tiene que tener 10 números (ej. 351 1234567).'
+              : e === 'email' ? 'El email no parece válido.'
+              : e === 'clave' ? 'Clave incorrecta. Cerrá y volvé a entrar.'
+              : e === 'falta' ? 'Falta un dato obligatorio.' : 'No se pudo guardar. Probá de nuevo.';
+            if (e === 'clave') { try { sessionStorage.removeItem('nm_clave'); } catch (x) {} LISTA = null; }
+          }).catch(function () {
+            Array.prototype.forEach.call(bts, function (x) { x.disabled = false; });
+            msj.className = 'pa-msj error'; msj.textContent = 'Sin conexión. Probá de nuevo.';
+          });
+        };
+      }
+      document.getElementById('btn-nuevo-prod').onclick = function () { abrir(null); };
+      document.getElementById('lista').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-datos]'); if (b) abrir(b.getAttribute('data-datos'));
+      });
+    })();
+  </script>
 <p class="globo-aviso-p" style="text-align:right;margin:34px auto 22px;max-width:720px;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Carga%20de%20productos" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 17/11 · globito de avisos</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 10/12 · agregar y editar productores</p>
 </body>
 </html>
