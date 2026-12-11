@@ -95,14 +95,14 @@
     /* ── Tabla editable: una línea por producto ──────────────── */
     table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 0.8rem; }
     .tabla col.c-disp { width: 5.5%; }
-    .tabla col.c-nombre { width: 12%; }
+    .tabla col.c-nombre { width: 10%; }
     .tabla col.c-productor { width: 6%; }
     .tabla col.c-precio { width: 5%; }
     .tabla col.c-unidad { width: 7%; }
     .tabla col.c-origen { width: 7%; }
     .tabla col.c-categoria { width: 7.5%; }
     .tabla col.c-subcat { width: 7%; }
-    .tabla col.c-peso { width: 4%; }
+    .tabla col.c-peso { width: 6%; }
     .tabla col.c-frac { width: 4.5%; }
     .tabla col.c-fracciones { width: 5%; }
     .tabla col.c-quien { width: 5%; }
@@ -683,9 +683,10 @@
         return n > 0 ? String(n) : '';
       }
       function opcionesPeso(id) {
-        var o = [['', '—'], ['Sí', '⚖ por kg']];
+        // (11/12) textos que se explican solos: ¿se pesa? No / Sí, por kilo / Sí, por unidad
+        var o = [['', 'No'], ['Sí', 'Sí, por kilo']];
         ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '5'].forEach(function (k) {
-          o.push([k, '⚖ unidad ≈ ' + k.replace('.5', ' ½').replace(/^0 /, '') + ' kg']);
+          o.push([k, 'Sí, por unidad (≈ ' + k.replace('.5', ' ½').replace(/^0 /, '') + ' kg c/u)']);
         });
         return o;
       }
@@ -876,7 +877,7 @@
         ['c-precio', 'Precio $'], ['c-unidad', 'Unidad'], ['c-origen', 'Origen'],
         ['c-categoria', 'Categoría'], ['c-subcat', 'Subcategoría'], ['c-frac', 'Fracc.'], ['c-fracciones', 'Fracciones'],
         ['c-quien', 'Quién fracc.'], ['c-oferta', 'Oferta'], ['c-stock', 'Stock'],
-        ['c-desc', 'Descripción'], ['c-cons', 'Conserv.'], ['c-peso', '⚖ Peso'], ['c-estado', '']
+        ['c-desc', 'Descripción'], ['c-cons', 'Conserv.'], ['c-peso', '¿Se pesa?'], ['c-estado', '']
       ];
 
       function inicioTabla() {
@@ -951,7 +952,7 @@
         h += td('c-stock', 'Stock', inputCampo(id, 'stock', true, ' placeholder="—"'));
         h += td('c-desc', 'Descripción', inputCampo(id, 'descripcion', false, ' placeholder="opcional" title="' + escapeHtml(valor(id, 'descripcion')) + '"'));
         h += td('c-cons', 'Conserv.', selectCampo(id, 'conservacion', [['Ambiente', 'Ambiente'], ['Refrigerado', '❄ Refrig.'], ['Congelado', '🧊 Cong.']], false));
-        h += td('c-peso', '⚖ Peso', selectCampo(id, 'peso', opcionesPeso(id), false));
+        h += td('c-peso', '¿Se pesa?', selectCampo(id, 'peso', opcionesPeso(id), false));
         h += td('c-estado', '', estadoFila(id));
         h += '</tr>';
         h += '<tr class="sub" id="aviso-' + escapeHtml(id) + '"' + (aviso ? '' : ' hidden') +
@@ -1700,6 +1701,6 @@
   @media print { .globo-aviso-p { display: none !important; } }
 </style>
 <p class="globo-aviso-p" style="text-align:right;margin:34px auto 22px;max-width:720px;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Revisi%C3%B3n%20del%20cat%C3%A1logo" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 10/12 · subcategoría en curaduría</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 11/12 · subcategoría y ¿se pesa?</p>
 </body>
 </html>
