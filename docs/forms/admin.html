@@ -32,6 +32,16 @@
     .g h4 { margin: 0 0 4px; font-size: .86rem; color: var(--c-corteza); font-weight: 600; }
     .g svg { width: 100%; height: auto; display: block; }
     #g-ritmo { grid-template-columns: minmax(0, 520px); }
+    /* (13/12) ritmo comparado */
+    .rc-fila { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; max-width: 560px; }
+    .rc-fila input { flex: 1; accent-color: #C49543; height: 28px; }
+    .rc-fila strong { min-width: 4.5em; font-variant-numeric: tabular-nums; color: var(--c-musgo); }
+    .rc-res { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; max-width: 560px; margin: 6px 0 10px; }
+    .rc-res div { background: #fff; border: 1px solid rgba(74,107,58,.14); border-radius: 12px; padding: 8px 12px; }
+    .rc-res b { display: block; font-size: 1.4rem; line-height: 1.1; color: var(--c-musgo); font-variant-numeric: tabular-nums; }
+    .rc-res div.yo b { color: #a87a2c; }
+    .rc-res small { color: var(--c-tierra); font-size: .78rem; }
+    .rc-g { max-width: 560px; }
     .g svg text { font-family: inherit; }
     .barra { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: .88rem; }
     .barra .n { flex: 0 0 150px; color: var(--c-corteza); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -100,6 +110,11 @@
         <h3>Ritmo de pedidos en la edición</h3>
         <p class="meta" id="ritmo-txt"></p>
         <div class="graf" id="g-ritmo"></div>
+        <h3>Ritmo comparado</h3>
+        <p class="meta">Pedidos acumulados desde que se publicó el formulario.</p>
+        <div class="rc-fila"><label for="rc-h">A las</label><input type="range" id="rc-h" min="1" max="72" step="1" value="24"><strong id="rc-hv">24 h</strong></div>
+        <div class="rc-res" id="rc-res"></div>
+        <div class="g rc-g" id="g-curvas"></div>
         <div class="tabla"><table class="lista" id="t-demanda"></table></div>
       </div>
 
@@ -150,7 +165,7 @@
         <p class="meta" id="anual"></p>
       </div>
     </div>
-    <p class="nm-version" style="text-align:center;font-size:.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 02/12 b · comparar y eficiencia</p>
+    <p class="nm-version" style="text-align:center;font-size:.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 13/12 · ritmo comparado por hora</p>
   </main>
 
   <script>
@@ -320,6 +335,52 @@
         (filas.length ? filas.join('') : '<tr><td colspan="' + cab.length + '" class="meta">Sin datos.</td></tr>') + '</tbody>';
     }
 
+    // ── (13/12) Ritmo comparado: pedidos acumulados por hora desde que se publicó el form ──
+    var rcH = null;
+    function acum(e, h) { return e.curva ? e.curva.h.filter(function (x) { return x <= h; }).length : null; }
+    function pintarCurvas() {
+      var E = ed(), con = vis().filter(function (e) { return e.curva && e.curva.h.length; });
+      if (!E || !E.curva) { $('g-curvas').innerHTML = ''; $('rc-res').innerHTML = ''; return; }
+      var tope = Math.max.apply(null, con.map(function (e) { return e.curva.cierre_h || e.curva.h[e.curva.h.length - 1] || 0; }).concat([24]));
+      tope = Math.ceil(tope / 12) * 12;
+      var hHoy = enCurso(E) ? Math.max(1, Math.min(Math.round(E.curva.ahora_h), E.curva.cierre_h || tope)) : 24;
+      if (rcH === null || rcH.ed !== E.id) rcH = { ed: E.id, h: hHoy };
+      var inp = $('rc-h'); inp.max = tope; inp.value = rcH.h;
+      $('rc-hv').textContent = rcH.h + ' h';
+      var H = rcH.h, yo = acum(E, H);
+      var cerr = con.filter(function (e) { return e.id !== E.id && !enCurso(e); });
+      var prom = cerr.length ? cerr.reduce(function (a, e) { return a + acum(e, H); }, 0) / cerr.length : null;
+      var ant = anterior(), va = ant && ant.curva ? acum(ant, H) : null;
+      function dif(a, b) { if (b == null || !b) return ''; var d = Math.round((a - b) / b * 100); return ' <small class="' + (d > 0 ? 'sube' : d < 0 ? 'baja' : 'igual') + '">' + (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) + ' %</small>'; }
+      $('rc-res').innerHTML = '<div class="yo"><b>' + yo + '</b><small>' + esc(corto(E.id)) + (enCurso(E) && H > E.curva.ahora_h + 0.5 ? ' (todavía no llegó)' : '') + '</small></div>' +
+        (ant && va != null ? '<div><b>' + va + dif(yo, va) + '</b><small>' + esc(corto(ant.id)) + ' a esta altura</small></div>' : '') +
+        (prom != null ? '<div><b>' + nf(prom, 0) + dif(yo, prom) + '</b><small>promedio de ' + cerr.length + ' edic.</small></div>' : '');
+      var W = 520, Hs = 230, L = 30, Rm = 58, T = 10, B = Hs - 24;
+      var maxY = Math.max.apply(null, con.map(function (e) { return e.curva.h.filter(function (x) { return x <= tope; }).length; }).concat([5]));
+      maxY = Math.ceil(maxY / 20) * 20;
+      var X = function (h) { return L + h / tope * (W - L - Rm); }, Y = function (n) { return B - n / maxY * (B - T); };
+      var o = '';
+      for (var g = 0; g <= maxY; g += maxY / 4) o += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="#eee5d3"/><text x="' + (L - 5) + '" y="' + (Y(g) + 3) + '" text-anchor="end" font-size="9.5" fill="#8a8a7a">' + g + '</text>';
+      for (var d = 0; d <= tope; d += 24) o += '<text x="' + X(d) + '" y="' + (Hs - 8) + '" text-anchor="middle" font-size="9.5" fill="#8a8a7a">' + d + ' h</text>';
+      var orden = con.filter(function (e) { return e.id !== E.id; }).concat([E]), etiq = [];
+      orden.forEach(function (e) {
+        var es = e.id === E.id, hs = e.curva.h, n = 0, fin = enCurso(e) ? Math.min(e.curva.ahora_h, tope) : Math.min(e.curva.cierre_h || hs[hs.length - 1], tope);
+        var d2 = 'M' + X(0) + ' ' + Y(0);
+        hs.forEach(function (h) { if (h > fin) return; d2 += ' H' + X(h).toFixed(1); n++; d2 += ' V' + Y(n).toFixed(1); });
+        d2 += ' H' + X(fin).toFixed(1);
+        o += '<path d="' + d2 + '" fill="none" stroke="' + (es ? '#C49543' : '#9fb38c') + '" stroke-width="' + (es ? 3 : 1.4) + '" opacity="' + (es ? 1 : .8) + '"><title>' + esc(e.id + ': ' + n + ' pedidos') + '</title></path>';
+        etiq.push({ y: Y(n), t: corto(e.id) + ' ' + n, es: es, x: X(fin) });
+      });
+      // etiquetas al final de cada línea, sin pisarse
+      etiq.sort(function (a, b) { return a.y - b.y; });
+      for (var i = 1; i < etiq.length; i++) if (etiq[i].y - etiq[i - 1].y < 11) etiq[i].y = etiq[i - 1].y + 11;
+      etiq.forEach(function (t) { o += '<text x="' + (t.x + 4) + '" y="' + (t.y + 3) + '" font-size="' + (t.es ? 10.5 : 9.5) + '" font-weight="' + (t.es ? 700 : 400) + '" fill="' + (t.es ? '#8B5A40' : '#6B5D4F') + '">' + esc(t.t) + '</text>'; });
+      o += '<line x1="' + X(H) + '" x2="' + X(H) + '" y1="' + T + '" y2="' + B + '" stroke="#8B5A40" stroke-dasharray="4 3"/>';
+      o += '<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + B + '" y2="' + B + '" stroke="#cfc6b2"/>';
+      $('g-curvas').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + Hs + '">' + o + '</svg>' + (E.curva.aprox ? '<p class="meta" style="margin:4px 0 0">Hora de publicación aproximada (primer pedido).</p>' : '');
+    }
+    $('rc-h').addEventListener('input', function () { if (rcH) { rcH.h = +this.value; pintarCurvas(); } });
+
     function pintar() {
       var E = ed(), P = prev() || {};
       var curso = enCurso(E);
@@ -349,6 +410,7 @@
       $('g-ritmo').innerHTML = pd.length ? barras('Pedidos por día · ' + E.id, pd.map(function (x) {
         var d = new Date(x[0] + 'T12:00:00'); return { id: x[0], v: x[1], et: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()] + ' ' + x[0].slice(8) };
       }), function (v) { return nf(v, 0); }) : '';
+      pintarCurvas();
       $('ritmo-txt').textContent = E.ritmo_primer_dia == null ? '' : nf(E.ritmo_primer_dia) + ' % de los pedidos llegó en las primeras 24 h y ' + nf(E.ritmo_ultimo_dia) + ' % en las últimas 24 h antes del cierre.';
       tabla('t-demanda', [['Edición'], ['Pedidos', 1], ['Total', 1], ['Ticket', 1], ['Prod./pedido', 1], ['Galpón', 1], ['Domicilio', 1], ['1.er día', 1], ['Últ. día', 1]],
         vis().slice().reverse().map(function (e) {
