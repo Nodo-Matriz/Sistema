@@ -444,7 +444,7 @@
 
   </main>
 
-  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 09/12 · sin stock y corregir nombre (Tipo Título)</p>
+  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 31/12 · aviso sin conexión y envío pendiente</p>
 
   <script src="../assets/form-logic.js"></script>
   <script>
@@ -1131,31 +1131,109 @@
       });
     }
 
+    // (31/12) Sin conexión: la actualización no se pierde. Se guarda en el
+    // teléfono, se avisa bien grande que todavía no llegó al Nodo y se manda
+    // sola cuando vuelve la señal. La pantalla de «¡Listo!» sale solo si el
+    // envío salió de verdad.
+    var LS_PEND = 'nm_carga_pendiente_' + (idProductor || '');
+    var TIEMPO_ENVIO = 25000;
+    function leerPendiente() {
+      try { var x = JSON.parse(localStorage.getItem(LS_PEND) || 'null'); return x && x.payload ? x : null; } catch (e) { return null; }
+    }
+    function guardarPendiente(payload, nombres) {
+      try { localStorage.setItem(LS_PEND, JSON.stringify({ payload: payload, nombres: nombres || [], ts: Date.now() })); } catch (e) {}
+    }
+    function borrarPendiente() { try { localStorage.removeItem(LS_PEND); } catch (e) {} }
+
+    var bannerRed = document.createElement('div');
+    bannerRed.id = 'banner-red';
+    bannerRed.setAttribute('role', 'status');
+    bannerRed.style.cssText = 'position:sticky;top:0;z-index:50;display:none;padding:14px 16px;font-size:1.05rem;line-height:1.35;' +
+      'border-bottom:3px solid;box-shadow:0 2px 8px rgba(0,0,0,.12);';
+    document.body.insertBefore(bannerRed, document.body.firstChild);
+
+    function pintarBanner() {
+      var pend = leerPendiente();
+      var sinRed = navigator.onLine === false;
+      if (!pend && !sinRed) { bannerRed.style.display = 'none'; return; }
+      bannerRed.style.display = 'block';
+      if (pend) {
+        bannerRed.style.background = '#fbe3d6'; bannerRed.style.borderColor = '#A6402B'; bannerRed.style.color = '#5a2414';
+        bannerRed.innerHTML = '<strong>⏳ Tu actualización todavía NO llegó al Nodo.</strong><br>' +
+          (sinRed ? 'Tu teléfono está sin conexión. Quedó guardada acá y se manda sola cuando vuelva la señal. No cierres esta página.'
+                  : 'Quedó guardada en este teléfono. Tocá «Enviar ahora».') +
+          (sinRed ? '' : '<br><button type="button" id="btn-reenviar" class="btn btn--primary" style="margin-top:10px;">Enviar ahora</button>');
+      } else {
+        bannerRed.style.background = '#fdf1cf'; bannerRed.style.borderColor = '#C49543'; bannerRed.style.color = '#4a3a12';
+        bannerRed.innerHTML = '<strong>📵 Tu teléfono está sin conexión.</strong><br>Podés seguir cargando, pero la actualización recién se manda cuando vuelva la señal.';
+      }
+    }
+    window.addEventListener('online', function () { pintarBanner(); reintentarPendiente(); });
+    window.addEventListener('offline', pintarBanner);
+    bannerRed.addEventListener('click', function (e) {
+      if (e.target && e.target.id === 'btn-reenviar') { e.target.disabled = true; e.target.textContent = 'Enviando…'; reintentarPendiente(); }
+    });
+
+    function mostrarListo() {
+      document.getElementById('contenido-principal').innerHTML =
+        '<div class="note note--success" style="margin-top: var(--s-7)">' +
+        '<strong>¡Listo!</strong> Recibimos tu actualización de productos. ' +
+        'En breve el equipo del Nodo la revisa. ' +
+        'Si agregaste productos nuevos, el equipo les asigna la categoría. ' +
+        'Si después querés cambiar algo, volvé a entrar con el mismo link y enviá de nuevo: vale lo último que mandes, hasta la fecha de cierre.' +
+        '</div>';
+    }
+
+    function mandar(payload) {
+      return new Promise(function (resolve, reject) {
+        if (navigator.onLine === false) { reject(new Error('sin red')); return; }
+        var ctrl = window.AbortController ? new AbortController() : null;
+        var t = setTimeout(function () { if (ctrl) ctrl.abort(); reject(new Error('tiempo')); }, TIEMPO_ENVIO);
+        fetch(WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          mode: 'no-cors',  // evita error CORS; Make sí recibe el POST
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function () { clearTimeout(t); resolve(); }, function (e) { clearTimeout(t); reject(e); });
+      });
+    }
+
     function enviarPayload(payload, btns) {
-      fetch(WEBHOOK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        mode: 'no-cors',  // evita error CORS; Make sí recibe el POST
-      })
-      .then(function () {
+      guardarPendiente(payload, nombresPendientes);
+      mandar(payload).then(function () {
+        borrarPendiente();
+        bannerRed.style.display = 'none';
         enviarNombres();
-        document.getElementById('contenido-principal').innerHTML =
-          '<div class="note note--success" style="margin-top: var(--s-7)">' +
-          '<strong>¡Listo!</strong> Recibimos tu actualización de productos. ' +
-          'En breve el equipo del Nodo la revisa. ' +
-          'Si agregaste productos nuevos, el equipo les asigna la categoría. ' +
-          'Si después querés cambiar algo, volvé a entrar con el mismo link y enviá de nuevo: vale lo último que mandes, hasta la fecha de cierre.' +
-          '</div>';
-      })
-      .catch(function () {
+        mostrarListo();
+      }, function () {
         btns.forEach(function (b) {
           b.disabled = false;
           b.textContent = 'Enviar actualización de productos';
         });
-        alert('No pudimos enviar. Verificá tu conexión y probá de nuevo, o avisanos al Nodo.');
+        pintarBanner();
+        window.scrollTo(0, 0);
       });
     }
+
+    var reintentando = false;
+    function reintentarPendiente() {
+      var pend = leerPendiente();
+      if (!pend || reintentando || navigator.onLine === false) { pintarBanner(); return; }
+      reintentando = true;
+      verificarEdicion().then(function (info) {
+        if (info && !info.abierta) { borrarPendiente(); reintentando = false; pintarBanner(); mostrarCargaCerrada(info); return; }
+        mandar(pend.payload).then(function () {
+          borrarPendiente(); reintentando = false;
+          nombresPendientes = pend.nombres || [];
+          enviarNombres();
+          bannerRed.style.display = 'none';
+          mostrarListo();
+        }, function () { reintentando = false; pintarBanner(); });
+      });
+    }
+    // al abrir la página: si quedó una actualización sin mandar, se avisa y se intenta
+    setTimeout(function () { pintarBanner(); if (leerPendiente()) reintentarPendiente(); }, 0);
 
     // (08/12) Nombres corregidos: van al script de la planilla como propuesta;
     // el equipo los aprueba en Curaduría ("Cambios de nombre").

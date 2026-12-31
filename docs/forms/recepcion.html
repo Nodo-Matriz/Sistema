@@ -665,6 +665,18 @@
     .tag-recorte { display: inline-block; margin-left: 8px; padding: 1px 8px; font-size: .74rem; font-weight: 700;
       color: #A6402B; background: rgba(166,64,43,.10); border-radius: 999px; white-space: nowrap; }
 
+    /* (31/12) Faltante ya registrado en la recepción, antes de Ajustes */
+    .tag-falta { display: inline-block; margin-left: 8px; padding: 2px 9px; font-size: .78rem; font-weight: 800;
+      border-radius: 999px; white-space: nowrap; color: #fff; background: #A6402B; }
+    .tag-falta.menos { color: #5a3a00; background: #F2C14E; }
+    .item-ped.falta-rec, .item-frio.falta-rec { background: rgba(166,64,43,.07); border-radius: 6px; }
+    .item-ped.falta-rec.no-llega .txt, .item-frio.falta-rec.no-llega .txt { text-decoration: line-through; text-decoration-color: #A6402B; }
+    /* (31/12) buscador de productor en la recepción */
+    #res-productor button { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 11px 14px;
+      font: inherit; font-size: 1.02rem; font-weight: 600; border-radius: 10px; cursor: pointer;
+      background: #fff; border: 1.5px solid rgba(74,107,58,.45); color: #2C2418; }
+    #res-productor button:hover, #res-productor button:focus { background: rgba(74,107,58,.10); }
+    #res-productor .nada { font-size: .92rem; color: #8A8A7A; margin: 0 0 6px; }
     .item-ped.coincide, .item-frio.coincide, .item-ped.no-va.coincide { background: rgba(232, 196, 90, 0.28); border-radius: 6px; }
     .resumen-busqueda { background: rgba(232,196,90,.16); border: 1px solid rgba(232,196,90,.5); border-radius: 12px;
       padding: 10px 14px; margin-bottom: 12px; font-size: .9rem; }
@@ -977,6 +989,9 @@
 
       <div class="campo">
         <label for="sel-productor">Productor que llega *</label>
+        <input type="search" id="buscar-productor" placeholder="🔎 Escribí parte del nombre (ej.: maco)"
+               autocomplete="off" style="width:100%;margin-bottom:8px;font-size:1.05rem;padding:10px 12px;border-radius:10px;border:1px solid rgba(74,107,58,.35);">
+        <div id="res-productor" style="display:none;margin:-2px 0 10px;"></div>
         <select id="sel-productor" disabled>
           <option value="">Cargando…</option>
         </select>
@@ -1370,6 +1385,10 @@
       }
       // (09/12) Orden de los cortes dentro de Carnes (se edita en ⚙ Orden de armado)
       var ORDEN_CARNES = [];
+      function grupoCarne(it) {
+        var idp = it.id_productor || productorDeProducto(it.id_producto);
+        return String(productores[idp] || idp || '');
+      }
       function esCatCarnes(id) { return normCat(categoriaProd[id]) === 'carnes'; }
       function posCarne(id) {
         var n = normCat(infoProducto(id).nombre);
@@ -1407,6 +1426,10 @@
           }
         }
         if (esCatCarnes(ida) && esCatCarnes(idb)) {
+          // (31/12) carnes separadas por productor: cada uno es una bolsa
+          // aparte en el puesto de frío (pollo / bolsón / morcillas)
+          var ga = grupoCarne(a.it), gb = grupoCarne(b.it);
+          if (ga !== gb) return ga.localeCompare(gb, 'es');
           var qa = posCarne(ida), qb = posCarne(idb);
           if ((qa === -1 ? 1000 : qa) !== (qb === -1 ? 1000 : qb)) return (qa === -1 ? 1000 : qa) - (qb === -1 ? 1000 : qb);
         }
@@ -2567,18 +2590,65 @@
         var sel = $('sel-productor');
         var elegido = sel.value;
         sel.innerHTML = '<option value="">— Elegir productor —</option>';
-        var vistos = {};
+        var vistos = {}, ids = [];
         lineas.forEach(function (l) {
           if (vistos[l.id_productor]) return;
           vistos[l.id_productor] = true;
+          ids.push(l.id_productor);
+        });
+        // (31/12) en orden alfabético, para encontrarlo rápido
+        ids.sort(function (a, b) { return sinTildes(productores[a] || a) < sinTildes(productores[b] || b) ? -1 : 1; });
+        ids.forEach(function (id) {
           var op = document.createElement('option');
-          op.value = l.id_productor;
-          op.textContent = (productores[l.id_productor] || l.id_productor) + marcaRecibido(l.id_productor);
+          op.value = id;
+          op.textContent = (productores[id] || id) + marcaRecibido(id);
           sel.appendChild(op);
         });
         sel.disabled = false;
         if (elegido) sel.value = elegido;
+        try { pintarBusquedaProductor(); } catch (e) {}
       }
+
+      // (31/12) Buscador: se escribe parte del nombre y aparecen botones
+      // grandes con los productores que coinciden. Tocar uno lo elige.
+      function sinTildes(t) {
+        return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      }
+      function pintarBusquedaProductor() {
+        var inp = $('buscar-productor'), caja = $('res-productor');
+        if (!inp || !caja) return;
+        var q = sinTildes(inp.value).trim();
+        if (!q) { caja.style.display = 'none'; caja.innerHTML = ''; return; }
+        var palabras = q.split(/\s+/);
+        var ops = Array.prototype.slice.call($('sel-productor').options).filter(function (o) {
+          if (!o.value) return false;
+          var t = sinTildes(o.textContent);
+          return palabras.every(function (w) { return t.indexOf(w) !== -1; });
+        });
+        caja.style.display = 'block';
+        if (!ops.length) { caja.innerHTML = '<p class="nada">Ningún productor de esta edición coincide.</p>'; return; }
+        caja.innerHTML = '';
+        ops.slice(0, 8).forEach(function (o) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.dataset.id = o.value; b.textContent = o.textContent;
+          caja.appendChild(b);
+        });
+      }
+      $('buscar-productor').addEventListener('input', pintarBusquedaProductor);
+      $('buscar-productor').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        var b = $('res-productor').querySelector('button');
+        if (b) { e.preventDefault(); b.click(); }
+      });
+      $('res-productor').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('button[data-id]') : null;
+        if (!b) return;
+        var sel = $('sel-productor');
+        sel.value = b.dataset.id;
+        $('buscar-productor').value = '';
+        pintarBusquedaProductor();
+        sel.dispatchEvent(new Event('change'));
+      });
 
       // Una recepción por productor y edición: si ya está registrada, la
       // pantalla la muestra en modo lectura y el botón queda apagado. No hay
@@ -4071,12 +4141,78 @@
         var cant;
         if (esCarne(it)) {
           cant = numeroAmable(kgActual(it)) + ' kg';   // las carnes van por peso: "1,5 kg", no "3 × 1/2 kg"
+        } else if (it.fraccion && it.cantidad % 1 && !/[a-z]/i.test(it.fraccion)) {
+          // (31/12) peso corregido: «0,6 kg», no «1,2 × 1/2 kg»
+          cant = numeroAmable(it.efectiva) + ' ' + (info.unidad || 'kg');
         } else if (it.fraccion) {
           cant = it.cantidad + ' × ' + it.fraccion + (info.unidad ? ' ' + info.unidad : '');
         } else {
           cant = it.efectiva + (info.unidad ? ' ' + info.unidad : '');
         }
         return cant + ' · ' + info.nombre;
+      }
+
+      // (31/12) Faltantes visibles en el armado apenas se registra la
+      // recepción, sin esperar a Ajustes. Por producto: lo que tienen hoy los
+      // pedidos menos lo que llegó. El faltante se reparte con la misma regla
+      // de «Por orden de llegada» (del pedido más nuevo al más viejo), así el
+      // armado ve qué renglón no va o va de menos. Cuando se aplican los
+      // Ajustes, los ítems ya quedan recortados y esta marca desaparece sola.
+      var faltaCache = { ts: 0, items: null, rec: null, map: {} };
+      function faltaPrevista(it) {
+        if (!it || it.efectiva <= 0) return null;
+        var c = faltaCache;
+        if (c.items !== itemsEd || c.rec !== recepPorProducto || Date.now() - c.ts > 1500) {
+          c.items = itemsEd; c.rec = recepPorProducto; c.ts = Date.now(); c.map = {};
+          var porProd = {};
+          itemsEd.forEach(function (x) {
+            if (x.efectiva > 0 && recepPorProducto[x.id_producto]) (porProd[x.id_producto] = porProd[x.id_producto] || []).push(x);
+          });
+          Object.keys(porProd).forEach(function (idp) {
+            var a = recepPorProducto[idp];
+            if (recepCorruptas[idp] || esCarne({ id_producto: idp }) || porPedido(a.id_productor)) return;
+            var recibida = a.recibida + (a.deposito || 0), actual = 0;
+            porProd[idp].forEach(function (x) { actual += x.efectiva; });
+            var falta = Math.round((actual - recibida) * 10000) / 10000;
+            if (falta <= 0.0001) return;
+            var nada = recibida <= 0.0001;
+            var lista = porProd[idp].slice().sort(function (x, y) {
+              var px = pedidoDe(x.id_pedido), py = pedidoDe(y.id_pedido);
+              return ((py && py.correlativo) || 0) - ((px && px.correlativo) || 0);   // más nuevo primero
+            });
+            lista.forEach(function (x) {
+              if (falta <= 0.0001) return;
+              var paso = (x.fraccion && x.cantidad > 0) ? x.efectiva / x.cantidad : 1;
+              if (!(paso > 0)) paso = 1;
+              var pasos = Math.min(Math.ceil((falta - 0.0001) / paso), Math.round(x.efectiva / paso));
+              var corte = Math.round(Math.min(pasos * paso, x.efectiva) * 10000) / 10000;
+              if (corte <= 0) return;
+              falta = Math.round((falta - corte) * 10000) / 10000;
+              c.map[x.id_item || (x.id_pedido + '|' + x.id_producto)] = {
+                nada: nada, todo: corte >= x.efectiva - 0.0001, va: Math.round((x.efectiva - corte) * 10000) / 10000, paso: paso
+              };
+            });
+          });
+        }
+        return c.map[it.id_item || (it.id_pedido + '|' + it.id_producto)] || null;
+      }
+      function marcarFaltaPrevista(fila, it) {
+        var f = faltaPrevista(it);
+        if (!f) return;
+        var t = document.createElement('span');
+        if (f.todo) {
+          t.className = 'tag-falta';
+          t.textContent = f.nada ? '⛔ No llegó · no va' : '⛔ No alcanzó · no va';
+          fila.classList.add('falta-rec', 'no-llega');
+        } else {
+          var info = infoProducto(it.id_producto);
+          var cant = it.fraccion ? Math.round(f.va / f.paso) + ' × ' + it.fraccion : numeroAmable(f.va);
+          t.className = 'tag-falta menos';
+          t.textContent = '⚠ Va de menos: ' + cant + (info.unidad ? ' ' + info.unidad : '');
+          fila.classList.add('falta-rec');
+        }
+        t.title = 'Faltante registrado en la recepción. Se confirma en Ajustes.';
+        fila.querySelector('.txt').appendChild(t);
       }
 
       // Estado local de la solapa
@@ -4379,6 +4515,7 @@
           function subCategoria(it, clase) {
             if (!conCats) return;
             var cat = etiquetaCategoria(it.id_producto);
+            if (esCatCarnes(it.id_producto) && grupoCarne(it)) cat = cat + ' · ' + grupoCarne(it);
             if (normCat(cat) === catPrev) return;
             catPrev = normCat(cat);
             var d = document.createElement('div');
@@ -4404,6 +4541,7 @@
               tag.textContent = productores[idProdIt] || idProdIt;
               fila.querySelector('.txt').appendChild(tag);
             }
+            marcarFaltaPrevista(fila, it);
             var etRec = etiquetaRecorte(it);
             if (!etRec && esCarne(it)) etRec = '⚖ falta pesar';
             if (etRec) {
@@ -4465,6 +4603,7 @@
                 tagF.textContent = productores[idProdF] || idProdF;
                 fila.querySelector('.txt').appendChild(tagF);
               }
+              marcarFaltaPrevista(fila, it);
               if (esCarne(it)) {
                 var etF = etiquetaRecorte(it) || '⚖ falta pesar';
                 var trF = document.createElement('span');
@@ -6051,6 +6190,6 @@
   .globo-aviso::after { content: ""; position: absolute; right: 24px; bottom: -7px; width: 11px; height: 11px; background: #F8E9C4; border-right: 1.5px solid var(--c-mostaza, #C49543); border-bottom: 1.5px solid var(--c-mostaza, #C49543); transform: rotate(45deg); border-bottom-right-radius: 2px; }
 </style>
 <p style="text-align:right;margin:34px 16px 22px;max-width:720px;margin-left:auto;margin-right:auto;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Galp%C3%B3n" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 17/12 · botón Guardar orden visible</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 31/12 · faltantes, peso legible, buscador de productor y carnes por productor</p>
 </body>
 </html>
