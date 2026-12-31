@@ -98,17 +98,21 @@
     .tabla col.c-nombre { width: 10%; }
     .tabla col.c-productor { width: 6%; }
     .tabla col.c-precio { width: 5%; }
-    .tabla col.c-unidad { width: 7%; }
-    .tabla col.c-origen { width: 7%; }
+    .tabla col.c-unidad { width: 6%; }
+    .tabla col.c-origen { width: 6%; }
     .tabla col.c-categoria { width: 7.5%; }
     .tabla col.c-subcat { width: 7%; }
-    .tabla col.c-peso { width: 6%; }
+    .tabla col.c-peso { width: 9%; }
+    .peso-aprox { display: block; margin-top: 4px; font-size: 0.72rem; font-weight: 700; color: var(--c-corteza, #6b4f2f); line-height: 1.2; }
+    .peso-aprox span { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-weight: 600; }
+    .peso-aprox .input { width: 70px; }
+    .select.fijo { background: #f1eee6; color: #6b6355; }
     .tabla col.c-frac { width: 4.5%; }
     .tabla col.c-fracciones { width: 5%; }
     .tabla col.c-quien { width: 5%; }
     .tabla col.c-oferta { width: 4.5%; }
     .tabla col.c-stock { width: 4.5%; }
-    .tabla col.c-desc { width: 5.5%; }
+    .tabla col.c-desc { width: 4.5%; }
     .tabla col.c-cons { width: 5.5%; }
     .tabla tr.fila.frio, .tabla tr.fila.frio > td { background: #eaf3f8; }
     .km-panel { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; padding: 4px 0; }
@@ -682,13 +686,44 @@
         var n = parseFloat(t.replace(',', '.'));
         return n > 0 ? String(n) : '';
       }
-      function opcionesPeso(id) {
-        // (11/12) textos que se explican solos: ¿se pesa? No / Sí, por kilo / Sí, por unidad
-        var o = [['', 'No'], ['Sí', 'Sí, por kilo']];
-        ['0.5', '1', '1.5', '2', '2.5', '3', '3.5', '4', '5'].forEach(function (k) {
-          o.push([k, 'Sí, por unidad (≈ ' + k.replace('.5', ' ½').replace(/^0 /, '') + ' kg c/u)']);
+      // (31/12) ¿Se pesa? con tres opciones claras:
+      //  No · Sí (se vende por kilo y se cobra lo que pesa) ·
+      //  Sí, y luego se ajusta (se pide por unidad con un peso aproximado y se
+      //  cobra lo que pesa). En la tercera se escribe el peso aprox. de una unidad
+      //  y la unidad de venta queda fija en «unidad». En la planilla sigue igual:
+      //  vacío / "Sí" / número de kg.
+      function modoPeso(v) {
+        v = String(v === null || v === undefined ? '' : v).trim();
+        if (!v) return '';
+        if (/^s[ií]$/i.test(v)) return 'Sí';
+        return 'U';
+      }
+      function pesoNum(v) {
+        var n = parseFloat(String(v || '').replace(',', '.'));
+        return n > 0 ? n : 0;
+      }
+      function campoPeso(id) {
+        var v = valor(id, 'peso'), m = modoPeso(v);
+        var sucio = !!(borradores[id] && tiene(borradores[id], 'peso'));
+        var dis = (envios[id] && envios[id].estado === 'enviando') ? ' disabled' : '';
+        var h = '<select class="select' + (sucio ? ' campo-sucio' : '') + '" data-peso-modo="' + escapeHtml(id) + '"' + dis + '>';
+        [['', 'No'], ['Sí', 'Sí'], ['U', 'Sí, y luego se ajusta']].forEach(function (o) {
+          h += '<option value="' + o[0] + '"' + (o[0] === m ? ' selected' : '') + '>' + o[1] + '</option>';
         });
-        return o;
+        h += '</select>';
+        if (m === 'U') {
+          var n = pesoNum(v);
+          h += '<label class="peso-aprox">Peso aprox. por unidad<span>' +
+            '<input class="input' + (sucio ? ' campo-sucio' : '') + '" id="f-peso-' + escapeHtml(id) + '" data-id="' + escapeHtml(id) +
+            '" data-campo="peso" inputmode="decimal" placeholder="ej.: 0,5" value="' + (n ? String(n).replace('.', ',') : '') + '"' + dis + '> kg</span></label>';
+        }
+        return h;
+      }
+      function ponerBorrador(id, campo, v) {
+        var b = borradores[id] || {};
+        if (String(v) === String(valorBase(id, campo) || '').trim()) delete b[campo];
+        else b[campo] = v;
+        if (Object.keys(b).length) borradores[id] = b; else delete borradores[id];
       }
       // (24/11) Conservación (Productos!U): Ambiente / Refrigerado / Congelado.
       // El galpón manda al puesto de frío lo refrigerado y lo congelado.
@@ -941,7 +976,14 @@
         h += td('c-productor', 'Productor', '<span class="prod-txt" title="' + escapeHtml(prodTxt + ' (' + p.id_productor + ') · ' + id) + '">' +
           escapeHtml(prodTxt) + '</span>');
         h += td('c-precio', 'Precio $', inputCampo(id, 'precio', true));
-        h += td('c-unidad', 'Unidad', selectCampo(id, 'unidad', opcionesLista(listas.unidad), true));
+        // (31/12) «Sí, y luego se ajusta» fija la unidad de venta en «unidad»
+        // y «Sí» (se vende por kilo) la fija en «kg»
+        var mp = modoPeso(valor(id, 'peso')), uf = mp === 'U' ? 'unidad' : (mp === 'Sí' ? 'kg' : '');
+        if (uf && valor(id, 'unidad') === uf) {
+          h += td('c-unidad', 'Unidad', '<select class="select fijo" disabled title="Fija por ¿Se pesa?"><option>' + uf + '</option></select>');
+        } else {
+          h += td('c-unidad', 'Unidad', selectCampo(id, 'unidad', opcionesLista(listas.unidad), true));
+        }
         h += td('c-origen', 'Origen', selectCampo(id, 'origen', opcionesLista(listas.origen), true));
         h += td('c-categoria', 'Categoría', selectCampo(id, 'categoria', opcionesLista(listas.categoria), true));
         h += td('c-subcat', 'Subcategoría', selectCampo(id, 'subcat', opcionesSubcat(id), true));
@@ -952,7 +994,7 @@
         h += td('c-stock', 'Stock', inputCampo(id, 'stock', true, ' placeholder="—"'));
         h += td('c-desc', 'Descripción', inputCampo(id, 'descripcion', false, ' placeholder="opcional" title="' + escapeHtml(valor(id, 'descripcion')) + '"'));
         h += td('c-cons', 'Conserv.', selectCampo(id, 'conservacion', [['Ambiente', 'Ambiente'], ['Refrigerado', '❄ Refrig.'], ['Congelado', '🧊 Cong.']], false));
-        h += td('c-peso', '¿Se pesa?', selectCampo(id, 'peso', opcionesPeso(id), false));
+        h += td('c-peso', '¿Se pesa?', campoPeso(id));
         h += td('c-estado', '', estadoFila(id));
         h += '</tr>';
         h += '<tr class="sub" id="aviso-' + escapeHtml(id) + '"' + (aviso ? '' : ' hidden') +
@@ -1315,6 +1357,8 @@
         var v = String(el.value === undefined || el.value === null ? '' : el.value);
         if (v === OTRO) return;
         v = v.trim();
+        // (31/12) peso aprox.: «0,165» y «0.165» son lo mismo; vacío o 0 = falta
+        if (campo === 'peso') { var np = pesoNum(v); v = np ? String(np) : 'U'; }
         var b = borradores[id] || {};
         if (v === String(valorBase(id, campo) || '').trim()) delete b[campo];
         else b[campo] = v;
@@ -1372,6 +1416,31 @@
           var trc = $('fila-' + el.getAttribute('data-id'));
           if (trc) trc.classList.toggle('frio', el.value !== 'Ambiente');
         }
+      });
+      // (31/12) ¿Se pesa?: al elegir «Sí, y luego se ajusta» se pide el peso
+      // aprox. por unidad y la unidad de venta pasa a «unidad» (fija)
+      document.addEventListener('change', function (e) {
+        var el = e.target, id = el.getAttribute && el.getAttribute('data-peso-modo');
+        if (!id || !datos[id]) return;
+        ultimaInteraccion = Date.now();
+        var m = el.value, actual = valor(id, 'peso');
+        var antes = modoPeso(actual);
+        // si la unidad la había puesto sola esta opción, vuelve a la de la planilla
+        if (borradores[id] && ((antes === 'U' && borradores[id].unidad === 'unidad') || (antes === 'Sí' && borradores[id].unidad === 'kg'))) {
+          delete borradores[id].unidad;
+          if (!Object.keys(borradores[id]).length) delete borradores[id];
+        }
+        if (m === 'U') {
+          if (antes !== 'U') ponerBorrador(id, 'peso', 'U');
+          if (valor(id, 'unidad') !== 'unidad') ponerBorrador(id, 'unidad', 'unidad');
+        } else {
+          ponerBorrador(id, 'peso', m);
+          if (m === 'Sí' && valor(id, 'unidad') !== 'kg') ponerBorrador(id, 'unidad', 'kg');
+        }
+        if (avisos[id] && !borradores[id]) delete avisos[id];
+        pintarFila(id);
+        actualizarBarra();
+        if (m === 'U') { var inp = $('f-peso-' + id); if (inp && !pesoNum(inp.value)) inp.focus(); }
       });
       // panel de distancia: elegir el lugar o corregir los km
       document.addEventListener('change', function (e) {
@@ -1436,6 +1505,9 @@
       function validar(v) {
         if (v.disponible === 'Sí' && !v.categoria) return 'Para publicarlo falta la categoría (o poné Disponible en No).';
         if (v.disponible === 'Sí' && !v.unidad) return 'Para publicarlo falta la unidad de venta.';
+        if (modoPeso(v.peso) === 'U' && !pesoNum(v.peso)) return 'Elegiste «Sí, y luego se ajusta»: escribí el peso aproximado de una unidad, en kg (ej.: 0,5).';
+        if (modoPeso(v.peso) === 'Sí' && v.unidad !== 'kg') return '«Sí» es para lo que se vende por kilo: la unidad tiene que ser «kg». Si se pide por unidad y después se pesa, elegí «Sí, y luego se ajusta».';
+        if (modoPeso(v.peso) === 'U' && v.unidad !== 'unidad') return '«Sí, y luego se ajusta» es para lo que se vende por unidad: la unidad tiene que ser «unidad». Si se vende por kilo, elegí «Sí».';
         if (v.fraccionable === 'Sí' && !v.fracciones) return 'Marcaste fraccionable: elegí o escribí las fracciones.';
         // Precio en pesos enteros y creíble: un "1.500" tipeado con punto de
         // miles llega como 1,5 y el producto saldría a $ 2 en el formulario.
@@ -1702,6 +1774,6 @@
   @media print { .globo-aviso-p { display: none !important; } }
 </style>
 <p class="globo-aviso-p" style="text-align:right;margin:34px auto 22px;max-width:720px;padding:0 16px;"><a id="link-aviso" class="globo-aviso" href="avisos.html?p=Revisi%C3%B3n%20del%20cat%C3%A1logo" target="_blank" rel="noopener">💬 Avisar algo de la App</a></p>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 12/12 · subcategoría y ¿se pesa? (arreglo clave)</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 31/12 · ¿se pesa? con 3 opciones y unidad automática</p>
 </body>
 </html>
