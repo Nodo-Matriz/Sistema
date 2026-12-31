@@ -324,6 +324,10 @@
         </button>
       </div>
 
+      <!-- (31/12) Aviso de carnes también acá: quien ya pasó la categoría
+           Carnes no veía que sus cortes quedaban afuera por el cierre. -->
+      <div id="nota-carnes-resumen" class="note hidden" style="margin-bottom: var(--s-4); font-size: 1.02rem;"></div>
+
       <div class="summary mb-4">
         <h2 class="summary__title">Resumen de tu pedido</h2>
         <ul class="summary__items" id="summary-items">
@@ -1499,6 +1503,32 @@
         stepsContainer.addEventListener(ev, function () { setTimeout(function () { try { pintarElegidos(); } catch (e) {} }, 0); });
       });
       setInterval(function () { try { pintarElegidos(); } catch (e) {} }, 1500);   // cambio de categoría, topes de stock, cierre de carnes
+      // (31/12) Aviso de carnes en «Revisar pedido»: los cortes elegidos que el
+      // cierre de carnes deja afuera (o que entran solo hasta el fin del margen)
+      function pintarNotaCarnesResumen() {
+        var nota = document.getElementById('nota-carnes-resumen');
+        if (!nota || typeof carnesCerrado === 'undefined') return;
+        var cortes = 0;
+        categorias.forEach(function (c) {
+          if (!esCatCarnes(c)) return;
+          c.productos.forEach(function (p) { var e = stateProductos[p.id_producto]; if (e && e.cantidad > 0) cortes++; });
+        });
+        var txt = '', clase = '';
+        if (cortes && carnesCerrado && carnesEnGracia()) {
+          var fg = finGraciaCarnes();
+          clase = 'note--warn';
+          txt = '🥩 <strong>Carnes ya cerró.</strong> Tus ' + (cortes === 1 ? 'corte entra' : cortes + ' cortes entran') +
+            ' solo si enviás el pedido <strong>antes de las ' + ('0' + fg.getHours()).slice(-2) + ':' + ('0' + fg.getMinutes()).slice(-2) + ' hs</strong>.';
+        } else if (cortes && carnesCerrado) {
+          clase = 'note--error';
+          txt = '🥩 <strong>Carnes ya cerró: ' + (cortes === 1 ? 'el corte que elegiste no entra' : 'los ' + cortes + ' cortes que elegiste no entran') +
+            ' en este pedido.</strong> No están en el resumen ni se cobran. El resto del pedido sigue igual.';
+        }
+        nota.className = 'note ' + clase + (txt ? '' : ' hidden');
+        if (nota.innerHTML !== txt) nota.innerHTML = txt;
+      }
+      setInterval(function () { try { pintarNotaCarnesResumen(); } catch (e) {} }, 1000);
+      btnFinish.addEventListener('click', function () { try { pintarNotaCarnesResumen(); } catch (e) {} });
       document.getElementById('wizard').addEventListener('click', function () {
         setTimeout(function () { try { pintarElegidos(); } catch (e) {} }, 60);
       });
@@ -3087,6 +3117,6 @@
 
     })();
   </script>
-<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 09/12 · se cobra lo que pesa</p>
+<p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:28px 0 14px;">versión 31/12 · aviso de carnes al revisar el pedido</p>
 </body>
 </html>
