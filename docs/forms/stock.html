@@ -87,6 +87,10 @@
     }
 
     .lbl-stock { display:block; font-size:0.78rem; color:#6f6a5c; margin-top:6px; }
+    /* (31/12) origen del producto */
+    .fila-origen { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; font-size:0.86rem; color:#4a3a2a; }
+    .fila-origen select, .fila-origen input { font: inherit; font-size: 0.92rem; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(74,107,58,.35); max-width: 190px; }
+    .fila-origen.falta select { border-color: #C49543; background: #fdf6e3; }
     .lbl-stock input { display:block; margin-top:2px; }
     .det-desc { margin-top:6px; font-size:0.85rem; }
     /* (08/12) corregir el nombre y "sin stock" */
@@ -444,7 +448,7 @@
 
   </main>
 
-  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 31/12 · aviso sin conexión y envío pendiente</p>
+  <p class="nm-version" style="text-align:center;font-size:0.72rem;color:#8A8A7A;margin:0 0 14px;">versión 31/12 · sin conexión y origen de los productos</p>
 
   <script src="../assets/form-logic.js"></script>
   <script>
@@ -634,6 +638,69 @@
     }
     cargarUnidades();
 
+    // ── Origen de los productos (31/12) ────────────────────────────
+    // Lista con los lugares que ya están en Productos!H, más «Otro» para
+    // escribir uno nuevo. Viene completo con lo que ya tiene cada producto.
+    var ORIGENES = [], origenDe = {}, origenesListos = false;
+    var OTRO = '__otro__';
+    function campoOrigenHTML() {
+      return '<div class="fila-origen"><label>📍 Origen <select data-campo="origen"><option value="">Cargando…</option></select></label>' +
+        '<input type="text" data-campo="origen_otro" maxlength="60" placeholder="Escribí el lugar" hidden></div>';
+    }
+    function llenarOrigen(tr, valor) {
+      var sel = tr.querySelector('[data-campo="origen"]');
+      if (!sel) return;
+      var lista = ORIGENES.slice();
+      if (valor && lista.indexOf(valor) === -1) lista.push(valor);
+      lista.sort(function (a, b) { return a.localeCompare(b, 'es'); });
+      sel.innerHTML = '<option value="">— Elegí el lugar —</option>' +
+        lista.map(function (o) { return '<option value="' + escH(o) + '">' + escH(o) + '</option>'; }).join('') +
+        '<option value="' + OTRO + '">Otro (escribir)</option>';
+      sel.value = valor || '';
+      tr.querySelector('.fila-origen').classList.toggle('falta', !sel.value);
+    }
+    function valorOrigen(tr) {
+      var sel = tr.querySelector('[data-campo="origen"]');
+      if (!sel) return '';
+      if (sel.value === OTRO) {
+        var t = tr.querySelector('[data-campo="origen_otro"]');
+        return tipoTitulo(t ? t.value : '');
+      }
+      return sel.value;
+    }
+    function pintarOrigenes() {
+      if (!origenesListos) return;
+      document.querySelectorAll('#tbody-stock tr[data-id]').forEach(function (tr) {
+        var sel = tr.querySelector('[data-campo="origen"]');
+        if (!sel || sel.dataset.listo) return;
+        sel.dataset.listo = '1';
+        var v = tr.classList.contains('is-nuevo') ? '' : (origenDe[tr.dataset.id] || '');
+        if (baseline[tr.dataset.id]) baseline[tr.dataset.id].origen = v;
+        llenarOrigen(tr, v);
+      });
+    }
+    function cargarOrigenes() {
+      var url = 'https://docs.google.com/spreadsheets/d/' + SPREADSHEET_ID +
+        '/gviz/tq?tqx=out:json&sheet=Productos&headers=1&tq=' + encodeURIComponent('select A, H') + '&_=' + Date.now();
+      fetch(url, { cache: 'no-store' })
+        .then(function (r) { return r.text(); })
+        .then(function (text) {
+          var m = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\)/);
+          if (!m) throw new Error('gviz Productos (origen)');
+          var vistos = {};
+          (JSON.parse(m[1]).table.rows || []).forEach(function (row) {
+            var c = row.c || [];
+            var id = c[0] && c[0].v != null ? String(c[0].v).trim() : '';
+            var o = c[1] && c[1].v != null ? String(c[1].v).trim() : '';
+            if (!id || !o || id === 'id_producto') return;
+            origenDe[id] = o;
+            if (!vistos[o.toLowerCase()]) { vistos[o.toLowerCase()] = true; ORIGENES.push(o); }
+          });
+        })
+        .catch(function (err) { console.warn('No se pudo leer la lista de orígenes:', err); })
+        .then(function () { origenesListos = true; pintarOrigenes(); });
+    }
+
     // ── Cargar datos desde gviz ────────────────────────────────────
     function cargarProductos() {
       var url = 'https://docs.google.com/spreadsheets/d/' + SPREADSHEET_ID +
@@ -717,6 +784,7 @@
           disponible: disponible,
           stock: stockAct === '' ? null : parseFloat(String(stockAct).replace(',', '.')),
           descripcion: descAct.trim(),
+          origen: origenDe[idProd] || '',
         };
 
         var tr = document.createElement('tr');
@@ -742,6 +810,7 @@
             '<details class="det-nombre"><summary>✎ Corregir nombre</summary>' +
               '<input class="celda-editable" type="text" data-campo="nombre_nuevo" maxlength="120" value="' + escH(nombre) + '">' +
             '</details>' +
+            campoOrigenHTML() +
             (HAY_COL_DESCRIPCION ?
               // La descripción actual queda a la vista (2 líneas); el editor
               // viene precargado con el mismo texto.
@@ -775,6 +844,7 @@
 
         tbody.appendChild(tr);
       });
+      pintarOrigenes();
     }
 
     function esCero(v) { var n = parseFloat(String(v || '').replace(',', '.')); return String(v || '').trim() !== '' && n === 0; }
@@ -811,6 +881,11 @@
       if (target.dataset.campo === 'nombre_nuevo') {
         var nn = nombrePropuesto(tr), lp = tr.querySelector('.nombre-propuesto');
         if (lp) { lp.hidden = !nn; lp.textContent = nn ? 'Nombre nuevo: ' + nn + ' (lo revisa el Nodo)' : ''; }
+      }
+      if (target.dataset.campo === 'origen') {
+        var otro = tr.querySelector('[data-campo="origen_otro"]');
+        if (otro) { otro.hidden = target.value !== OTRO; if (!otro.hidden && e.type === 'change') otro.focus(); }
+        tr.querySelector('.fila-origen').classList.toggle('falta', !target.value);
       }
       if (target.dataset.campo === 'descripcion') {
         var lineaDesc = tr.querySelector('.desc-actual');
@@ -880,6 +955,10 @@
         var elDe = tr.querySelector('[data-campo="descripcion"]');
         if (elDe && elDe.value.trim() !== base.descripcion) {
           difs.push('descripción nueva ✎');
+        }
+        var orAct = valorOrigen(tr);
+        if (origenesListos && orAct && orAct !== (base.origen || '')) {
+          difs.push('origen <strong>' + escH(orAct) + '</strong>');
         }
 
         if (difs.length) {
@@ -966,6 +1045,7 @@
           '<select class="celda-editable" data-campo="unidad" title="Unidad de venta" style="max-width:140px;">' +
             opcionesUnidad() +
           '</select>' +
+          campoOrigenHTML() +
           '<textarea class="celda-editable" data-campo="descripcion" rows="2" ' +
             'style="width:100%; box-sizing:border-box; min-width:160px; margin-top:4px; resize:vertical;" ' +
             'placeholder="Descripción para el catálogo (opcional): cómo lo hacés, presentación, ingredientes…"></textarea>' +
@@ -988,6 +1068,7 @@
 
       tbody.appendChild(tr);
       productosNuevos.push({ key: key, tr: tr });
+      pintarOrigenes();
 
       tr.querySelector('[data-campo="nombre"]').addEventListener('input', actualizarResumen);
       tr.querySelector('[data-campo="nombre"]').addEventListener('blur', function () {
@@ -1044,6 +1125,7 @@
           stock_estimado: (STOCK_ACTIVO && elStock && !esCero(elStock.value)) ? numPlanilla(elStock.value) : null,
           disponible:     tr.querySelector('[data-campo="disponible"]').checked && !(elStock && esCero(elStock.value)),
           es_oferta:      tr.querySelector('[data-campo="es_oferta"]').checked,
+          origen:         valorOrigen(tr) || null,
           accion:         'actualizar',
         });
       });
@@ -1064,6 +1146,7 @@
           descripcion:    (elDesc ? elDesc.value.trim() : '') || null,
           disponible:     tr.querySelector('[data-campo="disponible"]').checked && !(elStockN && esCero(elStockN.value)),
           es_oferta:      tr.querySelector('[data-campo="es_oferta"]').checked,
+          origen:         valorOrigen(tr) || null,
           accion:         'nuevo',
         });
       });
@@ -1089,6 +1172,18 @@
         var n = parseFloat(String(p.stock_estimado).replace(',', '.'));
         return !isFinite(n) || n < 0;
       }).map(function (p) { return p.nombre; });
+      var otroVacio = [];
+      document.querySelectorAll('#tbody-stock tr[data-id]').forEach(function (tr) {
+        var sel = tr.querySelector('[data-campo="origen"]');
+        if (sel && sel.value === OTRO && !valorOrigen(tr)) {
+          var n = tr.querySelector('.nombre-producto') || tr.querySelector('[data-campo="nombre"]');
+          otroVacio.push(n ? (n.value || n.firstChild.textContent || '').trim() : '');
+        }
+      });
+      if (otroVacio.length) {
+        alert('Elegiste «Otro» en el origen de: ' + otroVacio.join(', ') + '.\nEscribí el lugar, o elegí uno de la lista.');
+        return null;
+      }
       if (stockMal.length) {
         alert('Revisá el stock limitado de: ' + stockMal.join(', ') +
           '.\nEscribí solo un número (ej.: 5 o 2,5), o dejalo vacío si no hay límite.');
@@ -1304,6 +1399,7 @@
       document.getElementById('verificando-edicion').classList.add('hidden');
       document.getElementById('contenido-principal').classList.remove('hidden');
       cargarNombreProductor();
+      cargarOrigenes();
       cargarProductos();
     });
 
